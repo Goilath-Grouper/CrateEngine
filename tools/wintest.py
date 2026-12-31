@@ -1,11 +1,12 @@
 # Runs the finished .exe on a real Windows desktop: opens its window, builds and plays games through the chat tools, exports one and runs that too.
-import json, os, subprocess, sys, time, threading, queue, urllib.request, glob
+import base64, json, os, subprocess, sys, time, threading, queue, urllib.request, glob
 os.makedirs('shots', exist_ok=True)
 home = os.path.abspath('wt'); env = {**os.environ, 'CRATE_HOME': home, 'CRATE_FEED': 'http://127.0.0.1:9'}
 exe = os.path.abspath('CrateEngine.exe')
 def shot(n):
-    ps = "Add-Type -A System.Windows.Forms,System.Drawing;$b=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$i=New-Object Drawing.Bitmap $b.Width,$b.Height;[Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size);$i.Save('shots\\%s.png')" % n
+    ps = "Add-Type -A System.Windows.Forms,System.Drawing;$b=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$i=New-Object Drawing.Bitmap $b.Width,$b.Height;[Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size);$i.Save('shots\\%s.png');$j=New-Object Drawing.Bitmap $i,960,([int](960*$b.Height/$b.Width));$j.Save('shots\\%s.jpg',[Drawing.Imaging.ImageFormat]::Jpeg)" % (n, n)
     subprocess.run(['powershell', '-NoProfile', '-Command', ps], timeout=60)
+    print('SHOT', n, base64.b64encode(open(f'shots/{n}.jpg', 'rb').read()).decode()) # so the picture can be read from the log
 app = subprocess.Popen([exe], env=env); live = os.path.join(home, 'data', 'live.json')
 for _ in range(60):
     if os.path.exists(live): break
