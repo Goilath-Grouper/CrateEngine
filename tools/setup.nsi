@@ -66,7 +66,7 @@ Var Tries
   ${EndIf}
 !macroend
 
-Section "Crate Engine" SecApp
+Section "Crate Engine and WebView2" SecApp
   SectionIn RO
   ; an update starts while the old window is still closing
   StrCpy $Tries 0
@@ -185,7 +185,7 @@ Section -Reopen
   ${EndIf}
 SectionEnd
 
-LangString D_App 1033 "The engine and editor. Includes Microsoft WebView2 if this PC doesn't have it."
+LangString D_App 1033 "The engine and editor. It needs Microsoft WebView2 to draw its window, so that goes in too if this PC doesn't have it."
 LangString D_Desk 1033 "Puts an icon on your desktop."
 LangString D_LM 1033 "Runs the AI for Ask AI on your own PC. Free, and a download of several hundred MB. By picking it you accept its terms at lmstudio.ai/app-terms."
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN

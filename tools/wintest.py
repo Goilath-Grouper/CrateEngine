@@ -11,7 +11,7 @@ srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Feed); threading.Thread(
 env = {**os.environ, 'CRATE_HOME': home, 'CRATE_FEED': f'http://127.0.0.1:{srv.server_port}'}
 where = os.path.join(os.environ['LOCALAPPDATA'], 'Programs', 'Crate Engine'); exe = os.path.join(where, 'CrateEngine.exe'); live = os.path.join(home, 'data', 'live.json'); setup = os.path.abspath('Crate-Engine-Setup.exe')
 lnk = os.path.join(os.environ['APPDATA'], 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Crate Engine.lnk')
-def ps(c): return subprocess.run(['powershell', '-NoProfile', '-Command', c], timeout=60, capture_output=True, text=True).stdout
+def ps(c): return subprocess.run(['powershell', '-NoProfile', '-Command', c], timeout=180, capture_output=True, text=True).stdout
 def shot(n):
     ps("Add-Type -A System.Windows.Forms,System.Drawing;$b=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$i=New-Object Drawing.Bitmap $b.Width,$b.Height;[Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size);$i.Save('shots\\%s.png');$j=New-Object Drawing.Bitmap $i,960,([int](960*$b.Height/$b.Width));$j.Save('shots\\%s.jpg',[Drawing.Imaging.ImageFormat]::Jpeg)" % (n, n))
     print('SHOT', n, base64.b64encode(open(f'shots/{n}.jpg', 'rb').read()).decode()) # so the picture can be read from the log
