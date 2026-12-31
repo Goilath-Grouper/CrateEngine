@@ -120,17 +120,20 @@ func TestGuard(t *testing.T) {
 	}
 }
 
-// Builds two versions of the real app and lets the old one update itself.
+// Runs the real app against a stand-in GitHub, with a stand-in installer that writes down how it was started.
 func TestUpdateForReal(t *testing.T) {
 	dir := t.TempDir()
-	build := func(v, name string) string {
-		p := filepath.Join(dir, name)
-		if o, err := exec.Command("go", "build", "-ldflags", "-X main.version="+v, "-o", p, ".").CombinedOutput(); err != nil {
+	exe, setup, said := filepath.Join(dir, "CrateEngine.exe"), filepath.Join(dir, "setup.exe"), filepath.Join(dir, "said.txt")
+	run := func(a ...string) {
+		if o, err := exec.Command("go", a...).CombinedOutput(); err != nil {
 			t.Fatal(string(o))
 		}
-		return p
 	}
-	next, _ := os.ReadFile(build("9.9.9", "next.exe"))
+	src := filepath.Join(dir, "fake.go")
+	os.WriteFile(src, []byte("package main\nimport (\"os\";\"strings\")\nfunc main() { os.WriteFile(os.Getenv(\"SAID\"), []byte(strings.Join(os.Args[1:], \" \")), 0644) }"), 0644)
+	run("build", "-ldflags", "-X main.version=0.0.1", "-o", exe, ".")
+	run("build", "-o", setup, src)
+	next, _ := os.ReadFile(setup)
 	good := false
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -140,79 +143,87 @@ func TestUpdateForReal(t *testing.T) {
 				h = fmt.Sprintf("%x", sha256.Sum256(next))
 			}
 			json.NewEncoder(w).Encode(release{Version: "9.9.9", SHA256: h, Size: int64(len(next)), Notes: "New things"})
-		case "/download/v9.9.9/CrateEngine.exe":
+		case "/download/v9.9.9/" + setupName:
 			w.Write(next)
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	defer srv.Close()
-	app := filepath.Join(dir, "app dir")
-	os.Mkdir(app, 0755)
-	exe := filepath.Join(app, "CrateEngine.exe")
-	os.Rename(build("0.0.1", "old.exe"), exe)
-	uf := filepath.Join(dir, "url")
-	c := exec.Command(exe)
-	c.Env = append(os.Environ(), "CRATE_HOME="+filepath.Join(dir, "home"), "CRATE_FEED="+srv.URL, "CRATE_URLFILE="+uf)
-	if err := c.Start(); err != nil {
-		t.Fatal(err)
-	}
-	ended := make(chan bool)
-	go func() { c.Wait(); close(ended) }()
-	var u *url.URL
-	for i := 0; i < 100 && u == nil; i++ {
-		if b, err := os.ReadFile(uf); err == nil && len(b) > 0 {
-			u, _ = url.Parse(string(b))
+	for _, how := range []string{"close", "restart"} {
+		good = false
+		os.Remove(said)
+		uf := filepath.Join(dir, "url")
+		os.Remove(uf)
+		c := exec.Command(exe)
+		c.Env = append(os.Environ(), "CRATE_HOME="+filepath.Join(dir, "home"), "CRATE_FEED="+srv.URL, "CRATE_URLFILE="+uf, "SAID="+said)
+		if err := c.Start(); err != nil {
+			t.Fatal(err)
 		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	if u == nil {
-		t.Fatal("didn't start")
-	}
-	call := func(m, p string) (s struct{ Update UpdateState }) {
-		q, _ := http.NewRequest(m, "http://"+u.Host+"/api/"+p, strings.NewReader("{}"))
-		q.Header.Set("X-Key", u.Query().Get("k"))
-		if r, err := http.DefaultClient.Do(q); err == nil {
-			json.NewDecoder(r.Body).Decode(&s)
+		ended := make(chan bool)
+		go func() { c.Wait(); close(ended) }()
+		var u *url.URL
+		for i := 0; i < 100 && u == nil; i++ {
+			if b, err := os.ReadFile(uf); err == nil && len(b) > 0 {
+				u, _ = url.Parse(string(b))
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		if u == nil {
+			t.Fatal("didn't start")
+		}
+		call := func(m, p string) (s struct{ Update UpdateState }) {
+			q, _ := http.NewRequest(m, "http://"+u.Host+"/api/"+p, strings.NewReader("{}"))
+			q.Header.Set("X-Key", u.Query().Get("k"))
+			if r, err := http.DefaultClient.Do(q); err == nil {
+				json.NewDecoder(r.Body).Decode(&s)
+				r.Body.Close()
+			}
+			return
+		}
+		wait := func(f func(UpdateState) bool) UpdateState {
+			var s UpdateState
+			for i := 0; i < 300; i++ {
+				if s = call("GET", "status").Update; f(s) {
+					return s
+				}
+				time.Sleep(200 * time.Millisecond)
+			}
+			t.Fatalf("stuck at %+v", s)
+			return s
+		}
+		if s := wait(func(s UpdateState) bool { return s.Phase == "" && s.Err != "" }); !strings.Contains(s.Err, "match") { // found by itself, and thrown away
+			t.Fatal(s.Err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "home", "data", "Updates", setupName)); err == nil {
+			t.Fatal("left a bad download behind")
+		}
+		good = true
+		call("POST", "update/check")
+		if s := wait(func(s UpdateState) bool { return s.Phase == "ready" }); s.Notes != "New things" {
+			t.Fatal(s)
+		}
+		want := "/S /UPDATE=1"
+		if how == "restart" {
+			call("POST", "update/restart")
+			want += " /RELAUNCH=1"
+		} else { // open a window, then close it
+			q, _ := http.NewRequest("GET", "http://"+u.Host+"/api/live?k="+u.Query().Get("k"), nil)
+			r, err := http.DefaultClient.Do(q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(500 * time.Millisecond)
 			r.Body.Close()
 		}
-		return
-	}
-	wait := func(f func(UpdateState) bool) UpdateState {
-		var s UpdateState
-		for i := 0; i < 300; i++ {
-			if s = call("GET", "status").Update; f(s) {
-				return s
-			}
-			time.Sleep(200 * time.Millisecond)
+		select {
+		case <-ended:
+		case <-time.After(60 * time.Second):
+			t.Fatal("didn't close")
 		}
-		t.Fatalf("stuck at %+v", s)
-		return s
-	}
-	if s := wait(func(s UpdateState) bool { return s.Phase == "" && s.Err != "" }); !strings.Contains(s.Err, "match") { // found by itself, and thrown away
-		t.Fatal(s.Err)
-	}
-	if _, err := os.Stat(filepath.Join(app, "CrateEngine-update.exe")); err == nil {
-		t.Fatal("left a bad download behind")
-	}
-	good = true
-	call("POST", "update/check")
-	if s := wait(func(s UpdateState) bool { return s.Phase == "ready" }); s.Notes != "New things" {
-		t.Fatal(s)
-	}
-	q, _ := http.NewRequest("GET", "http://"+u.Host+"/api/live?k="+u.Query().Get("k"), nil) // open a window, then close it
-	r, err := http.DefaultClient.Do(q)
-	if err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(500 * time.Millisecond)
-	r.Body.Close()
-	select {
-	case <-ended:
-	case <-time.After(60 * time.Second):
-		t.Fatal("didn't close")
-	}
-	if o, err := exec.Command(exe, "--version").Output(); err != nil || strings.TrimSpace(string(o)) != "9.9.9" {
-		t.Fatal("not installed on close", string(o), err)
+		time.Sleep(time.Second)
+		if b, _ := os.ReadFile(said); string(b) != want {
+			t.Fatalf("%s: the installer was started with %q", how, b)
+		}
 	}
 }

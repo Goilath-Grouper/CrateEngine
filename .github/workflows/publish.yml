@@ -11,7 +11,7 @@ concurrency:
 jobs:
   test:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -21,17 +21,31 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - run: node tools/build.mjs
+      - name: Get the installer maker and Microsoft's WebView2 setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+          Invoke-WebRequest "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile tools\MicrosoftEdgeWebview2Setup.exe
+          $s = Get-AuthenticodeSignature tools\MicrosoftEdgeWebview2Setup.exe
+          if ($s.Status -ne "Valid" -or $s.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") { throw "that isn't Microsoft's file" }
+      - name: Build a pretend newer version, to test updating
+        shell: pwsh
+        run: |
+          node tools/build.mjs --as 9.9.9
+          & "C:\Program Files (x86)\NSIS\makensis.exe" /V2 /DVERSION=9.9.9 tools\setup.nsi
+          Move-Item Crate-Engine-Setup.exe Next-Setup.exe
+      - name: Build the real one
+        shell: pwsh
+        run: |
+          node tools/build.mjs
+          $v = (Select-String -Path version.go -Pattern 'version = "(.+)"').Matches[0].Groups[1].Value
+          & "C:\Program Files (x86)\NSIS\makensis.exe" /V2 "/DVERSION=$v" tools\setup.nsi
       - run: go vet -unsafeptr=false .
       - name: Test, including a real self-update
         run: go test -timeout 20m .
-      - name: The version matches
-        shell: bash
-        run: |
-          V=$(sed -n 's/^var version = "\(.*\)"/\1/p' version.go)
-          test "$(./CrateEngine.exe --version | tr -d '\r\n')" = "$V"
-      - name: Open the app and play the games
-        run: python tools/wintest.py
+      - name: Install it, play the games, update it, uninstall it
+        timeout-minutes: 35
+        run: python tools/wintest.py --tools
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -41,7 +55,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: app
-          path: CrateEngine.exe
+          path: Crate-Engine-Setup.exe
           retention-days: 5
   publish:
     needs: test
@@ -66,13 +80,10 @@ jobs:
           fi
           awk -v v="## $V" '$0==v{p=1;next} /^## /{p=0} p' NOTES.md | sed '/./,$!d' > notes.txt
           test -s notes.txt
-          mkdir -p "zip/Crate Engine"
-          cp CrateEngine.exe "READ ME.txt" "GUIDE FOR CLAUDE.md" THIRD-PARTY.txt "zip/Crate Engine/"
-          (cd zip && zip -qr9 ../Crate-Engine.zip "Crate Engine")
-          jq -n --arg v "$V" --arg h "$(sha256sum CrateEngine.exe | cut -d' ' -f1)" --argjson s "$(stat -c %s CrateEngine.exe)" --rawfile n notes.txt \
+          jq -n --arg v "$V" --arg h "$(sha256sum Crate-Engine-Setup.exe | cut -d' ' -f1)" --argjson s "$(stat -c %s Crate-Engine-Setup.exe)" --rawfile n notes.txt \
             '{version:$v,sha256:$h,size:$s,notes:($n|rtrimstr("\n"))}' > latest.json
           cat latest.json
           gh release delete "v$V" --yes 2>/dev/null || true
           # goes public only once every file is up
-          gh release create "v$V" --draft --target "$GITHUB_SHA" --title "Crate Engine $V" --notes-file notes.txt CrateEngine.exe Crate-Engine.zip latest.json
+          gh release create "v$V" --draft --target "$GITHUB_SHA" --title "Crate Engine $V" --notes-file notes.txt Crate-Engine-Setup.exe latest.json
           gh release edit "v$V" --draft=false --latest

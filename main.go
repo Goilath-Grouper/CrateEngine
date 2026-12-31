@@ -91,16 +91,10 @@ func main() {
 		fmt.Println(p)
 		return
 	}
+	holdName("CrateEngineOpen") // so the installer can tell when the window has closed
 	go tidy()
 	var l net.Listener
 	var err error
-	took := false
-	if h, k, ok := strings.Cut(os.Getenv("CRATE_TAKEOVER"), " "); ok { // just updated: the old one is closing
-		os.Unsetenv("CRATE_TAKEOVER")
-		_, _ = h, k
-		took = true
-		time.Sleep(900 * time.Millisecond)
-	}
 	if l, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
 		fatal("Crate Engine couldn't start: " + err.Error())
 	}
@@ -120,10 +114,9 @@ func main() {
 			os.Remove(live)
 		}
 		if upd.get().Phase == "ready" { // put the update in on the way out
-			upd.swap()
+			upd.install(false)
 		}
 	}
-	_ = took
 	if f := os.Getenv("CRATE_URLFILE"); f != "" { // for tests
 		os.WriteFile(f, []byte(addr), 0600)
 		waitClients(20 * time.Second)
@@ -181,7 +174,7 @@ func body(r *http.Request, v any) error {
 	return json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxProject)).Decode(v)
 }
 
-var pages = map[string]string{"index.html": "text/html", "editor.js": "text/javascript", "editor.css": "text/css", "game.html": "text/html", "game.js": "text/javascript", "game.css": "text/css", "icon.png": "image/png"}
+var pages = map[string]string{"index.html": "text/html", "editor.js": "text/javascript", "editor.css": "text/css", "game.html": "text/html", "game.js": "text/javascript", "game.css": "text/css", "icon.png": "image/png", "licenses.txt": "text/plain"}
 
 func servePage(w http.ResponseWriter, name string) {
 	b, err := webFS.ReadFile("web/" + name)
@@ -192,6 +185,9 @@ func servePage(w http.ResponseWriter, name string) {
 	t := pages[name]
 	if strings.HasPrefix(t, "text/") {
 		t += "; charset=utf-8"
+	}
+	if name == "licenses.txt" {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
 	}
 	w.Header().Set("Content-Type", t)
 	w.Write(b)
@@ -445,7 +441,7 @@ func routes() http.Handler {
 	post("update/restart", func(*http.Request, req) (any, error) {
 		err := upd.restart()
 		if err == nil {
-			go func() { time.Sleep(300 * time.Millisecond); windowClose() }()
+			go func() { time.Sleep(700 * time.Millisecond); windowClose() }()
 		}
 		return nil, err
 	})
@@ -494,7 +490,7 @@ func runGame(z *zip.Reader) {
 	m := http.NewServeMux()
 	base := "/" + key + "/"
 	m.HandleFunc("GET "+base+"{$}", func(w http.ResponseWriter, r *http.Request) { servePage(w, "game.html") })
-	for _, f := range []string{"game.js", "game.css"} {
+	for _, f := range []string{"game.js", "game.css", "licenses.txt"} {
 		m.HandleFunc("GET "+base+f, func(w http.ResponseWriter, r *http.Request) { servePage(w, f) })
 	}
 	m.HandleFunc("GET "+base+"lib/{f}", serveLib)

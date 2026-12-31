@@ -21,6 +21,8 @@ import (
 
 const repo = "Goilath-Grouper/CrateEngine"
 
+const setupName = "Crate-Engine-Setup.exe" // the only thing people download
+
 type release struct {
 	Version string `json:"version"`
 	SHA256  string `json:"sha256"`
@@ -40,7 +42,7 @@ type updater struct {
 	mu   sync.Mutex // guards st, file
 	work sync.Mutex // one check or download at a time
 	st   UpdateState
-	file string // the checked download, ready to go in
+	file string // the checked installer, ready to run
 }
 
 var upd updater
@@ -168,34 +170,21 @@ func (u *updater) run(download bool) error {
 		return nil
 	}
 	u.set(func(s *UpdateState) { s.Phase = "downloading" })
-	exe, err := selfPath()
-	if err != nil {
-		return err
-	}
-	// next to the app, so putting it in place is a simple rename
-	tmp := filepath.Join(filepath.Dir(exe), "CrateEngine-update.exe")
+	dir := filepath.Join(dataDir, "Updates")
+	os.MkdirAll(dir, 0755)
+	tmp := filepath.Join(dir, setupName)
 	os.Remove(tmp)
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0755)
 	if err != nil {
-		return fmt.Errorf("Windows won't let me write to %s. Move Crate Engine to a normal folder, such as Documents", filepath.Dir(exe))
+		return fmt.Errorf("Windows won't let me write to %s", dir)
 	}
 	h := sha256.New()
-	err = from(ctx, "CrateEngine.exe", r.Version, io.MultiWriter(f, h), r.Size)
+	err = from(ctx, setupName, r.Version, io.MultiWriter(f, h), r.Size)
 	if e := f.Close(); err == nil && e != nil {
 		err = e
 	}
 	if err == nil && !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), r.SHA256) {
 		err = errors.New("the download didn't match what was published, so I threw it away. Try again")
-	}
-	if err == nil { // make sure it starts before trusting it
-		cx, cc := context.WithTimeout(ctx, 40*time.Second)
-		k := exec.CommandContext(cx, tmp, "--version")
-		hideWindow(k)
-		out, e := k.Output()
-		cc()
-		if e != nil || strings.TrimSpace(string(out)) != r.Version {
-			err = errors.New("the new version wouldn't start on this PC, so I kept the one you have")
-		}
 	}
 	if err != nil {
 		os.Remove(tmp)
@@ -217,35 +206,29 @@ func selfPath() (string, error) {
 	return p, nil
 }
 
-// swap puts the new version where the old one is. Windows lets a running
-// program be renamed, so the old one steps aside and is cleared out later.
-func (u *updater) swap() (string, error) {
+// install starts the downloaded installer. It waits for this window to close,
+// puts the new version in, and opens it again if asked.
+func (u *updater) install(open bool) error {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.file == "" {
-		return "", errors.New("there's no update ready")
+		return errors.New("there's no update ready")
 	}
-	exe, err := selfPath()
-	if err != nil {
-		return "", err
+	a := []string{"/S", "/UPDATE=1"}
+	if open {
+		a = append(a, "/RELAUNCH=1")
 	}
-	old := filepath.Join(filepath.Dir(exe), fmt.Sprintf("CrateEngine-old-%d.exe", time.Now().UnixNano()))
-	if err := os.Rename(exe, old); err != nil {
-		return "", errors.New("Windows wouldn't let me replace the app. Close other copies of Crate Engine and try again")
+	if err := exec.Command(u.file, a...).Start(); err != nil {
+		return errors.New("Windows wouldn't start the installer. Try again, or download it from GitHub")
 	}
-	if err := os.Rename(u.file, exe); err != nil {
-		if e := os.Rename(old, exe); e != nil {
-			return "", fmt.Errorf("the update stopped halfway. Rename %s back to %s", filepath.Base(old), filepath.Base(exe))
-		}
-		return "", errors.New("Windows wouldn't let me put the new version in place. The old one is still there")
-	}
-	u.file = ""
-	u.st.Phase = "installing"
-	return exe, nil
+	u.file, u.st.Phase = "", "installing"
+	return nil
 }
 
-// tidy removes what earlier updates left behind.
+// tidy removes what earlier updates left behind: old versions that were still in
+// use as a chat tool, and installers that have done their work.
 func tidy() {
+	os.Remove(filepath.Join(dataDir, "Updates", setupName))
 	exe, err := selfPath()
 	if err != nil {
 		return
@@ -265,20 +248,13 @@ func tidy() {
 	}
 }
 
-// restart installs the update and starts it on the same address, so the
-// window that is open carries on with the new version.
+// restart installs the update now.
 func (u *updater) restart() error {
-	exe, err := u.swap()
-	if err != nil {
-		return err
+	err := u.install(true)
+	if err == nil {
+		go func() { time.Sleep(700 * time.Millisecond); quit <- true }()
 	}
-	c := exec.Command(exe)
-	c.Env = append(os.Environ(), "CRATE_TAKEOVER="+myHost+" "+token)
-	if err := c.Start(); err != nil {
-		return errors.New("the new version is installed. Close Crate Engine and open it again")
-	}
-	go func() { time.Sleep(700 * time.Millisecond); quit <- true }()
-	return nil
+	return err
 }
 
 // background keeps the app up to date by itself, unless that's turned off.

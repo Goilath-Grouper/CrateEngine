@@ -29,3 +29,4 @@ func windowFull()          {}
 func windowClose()         {}
 func windowTitle(string)   {}
 func edgeOrNothing(string) {}
+func holdName(string)      {}

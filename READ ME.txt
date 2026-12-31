@@ -1,10 +1,9 @@
 CRATE ENGINE
 
 START
-Double-click CrateEngine.exe. There's nothing to install.
-Windows may say it doesn't know the app, because it isn't signed.
-Choose More info, then Run anyway.
-Keep it in a normal folder, such as Documents, so it can update itself.
+Open Crate Engine from the Start menu. It updates itself: new versions
+download while you work and go in when you close it.
+To remove it, use Settings, Apps in Windows. Your games stay.
 
 YOUR FIRST FIVE MINUTES
 1. Pick Street race and press Play (or F5). Esc pauses. Back to editing returns.
@@ -48,3 +47,8 @@ CLAUDE
 Settings, Connect the Claude app. Then ask Claude to build a game while
 Crate Engine is open. Or give Claude the file GUIDE FOR CLAUDE.md, and it
 can write a game as a .crate file that you open from the first screen.
+
+SELLING YOUR GAMES
+You can. Crate Engine asks for no fee and no share. Finished games have a
+Credits button that shows the licenses of the free libraries inside, so leave
+that in. Check the license of anything you import yourself.

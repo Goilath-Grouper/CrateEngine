@@ -7,4 +7,5 @@ The first version.
 - Ask AI, through LM Studio on your own PC.
 - Models from Body Shop. Its cars can be driven right away.
 - Seven starter games.
-- Finished games come out as one .exe.
+- Finished games come out as one .exe, and you can sell them with nothing to pay.
+- Comes as an installer that also gets the tools it needs.

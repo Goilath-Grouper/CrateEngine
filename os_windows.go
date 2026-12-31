@@ -32,6 +32,9 @@ func documentsDir() string {
 	h, _ := os.UserHomeDir()
 	return filepath.Join(h, "Documents")
 }
+
+// holdName claims a name in Windows until the app ends.
+func holdName(n string) { kern32.NewProc("CreateMutexW").Call(0, 0, uintptr(unsafe.Pointer(w16(n)))) }
 func hideWindow(c *exec.Cmd) {
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 }
