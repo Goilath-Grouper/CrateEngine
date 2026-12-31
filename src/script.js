@@ -1,0 +1,38 @@
+// The scripting language is JavaScript, with a small set of friendly words on top.
+import * as THREE from 'three';
+import { paint } from './game.js';
+const V = THREE.Vector3, rad = Math.PI / 180;
+export class Me { // what a script sees as "me", "player" or anything it finds
+  constructor(t) { Object.defineProperty(this, '_t', { value: t }); }
+  get name() { return this._t.name; } get kind() { return this._t.kind; } get isPlayer() { return this._t === this._t.game.meThing() || this._t === this._t.game.player; } get exists() { return !this._t.gone; }
+  get x() { return this._t.pos().x; } get y() { return this._t.pos().y; } get z() { return this._t.pos().z; }
+  set x(v) { this.goTo(v, this.y, this.z); } set y(v) { this.goTo(this.x, v, this.z); } set z(v) { this.goTo(this.x, this.y, v); }
+  get speed() { return this._t.velocity().length(); } get mph() { return this.speed * 2.237; }
+  get health() { const t = this._t; return t.car ? Math.round((1 - t.car.damage) * 100) : t.health ?? 0; } set health(v) { const t = this._t; if (t.car) t.car.damage = Math.min(1, Math.max(0, 1 - v / 100)); else { t.health = v; t.maxHealth = Math.max(t.maxHealth || 0, v); if (v <= 0) t.die(); } }
+  get visible() { return !this._t.hidden; } set visible(v) { this._t.show(!!v); }
+  get color() { return this._t.def.color; } set color(c) { this._t.def.color = c; paint(this._t, c); }
+  goTo(x, y, z) { this._t.moved = true; this._t.place(new V(+x || 0, +y || 0, +z || 0)); }
+  move(x = 0, y = 0, z = 0) { this.goTo(this.x + x, this.y + y, this.z + z); }
+  slide(x = 0, y = 0, z = 0, seconds = 1) { const t = this._t; t.moved = true; t.sliding = { a: t.base.clone(), b: t.base.clone().add(new V(x, y, z)), t: 0, sec: seconds }; }
+  turn(deg) { const t = this._t; t.moved = true; t.turn(new THREE.Quaternion().setFromAxisAngle(new V(0, 1, 0), deg * rad).multiply(t.rq)); }
+  push(x = 0, y = 0, z = 0) { this._t.push(x, y, z); }
+  hide() { this._t.show(false); } show() { this._t.show(true); }
+  remove() { this._t.remove(); } explode(power = 15) { const t = this._t, p = t.center(), g = t.game; t.remove(); g.blast(p, power, t); }
+  hurt(n = 10) { this._t.hurt(n); } heal(n = 10) { this._t.heal(n); }
+  distanceTo(o) { return o?._t ? this._t.pos().distanceTo(o._t.pos()) : Infinity; }
+}
+// "player" is whoever is being played right now, on foot or in a car
+const withPlayer = c => c.replace(/(["'`])(?:\\[^]|(?!\1)[^\\])*\1|\/\/.*|\/\*[^]*?\*\/|(?<![.\w$])player(?![\w$]|\s*:)/g, m => m === 'player' ? 'game.player' : m);
+export function compile(game, t, code) {
+  const wrap = q => q ? (q.api ||= new Me(q)) : null, me = wrap(t), on = (k, f) => { if (typeof f !== 'function') throw Error('Give it something to do, like: () => { game.say("Hi") }'); (t.on[k] ||= []).push(f); };
+  for (const q of game.things) wrap(q);
+  const api = {
+    say: (x, s) => game.say(x, s), sound: (n, v) => game.audio.play(n, null, v), win: x => game.win(x), lose: x => game.lose(x), restart: () => game.after(0, () => game.restart()), scene: n => game.goScene(n), signal: n => game.signalAll(n), checkpoint: () => game.checkpoint(), respawn: () => game.respawn(),
+    find: n => wrap(game.things.find(q => q.name === n)), all: k => game.things.filter(q => !k || q.kind === k || q.name === k || q.name.replace(/ \d+$/, '') === k).map(wrap), copy: async (n, x, y, z) => wrap(await game.spawn(n instanceof Me ? n._t.def : n, x === undefined ? null : new V(x, y, z))), explode: (x, y, z, p) => game.blast(new V(x, y, z), p),
+    after: (s, f) => { game.after(s, f, t); }, every: (s, f) => { game.every(s, f, t); }, random: (a = 0, b = 1) => a + Math.random() * (b - a), pick: a => a[Math.random() * a.length | 0], key: k => game.keys.has(String(k).toLowerCase()), shake: (n = .5) => { game.shake = n; }, save: (k, v) => { game.saved['my:' + k] = v; game.tell('save', game.saved); }, load: (k, d = 0) => game.saved['my:' + k] ?? d,
+    get time() { return game.time; }, get score() { return game.numbers.score || 0; }, set score(v) { game.numbers.score = v; game.hud.bump('score'); }, get slowmo() { return game.slow; }, set slowmo(v) { game.slow = Math.min(3, Math.max(.05, v)); }, get(n) { return game.numbers[n] ?? 0; }, set(n, v) { game.numbers[n] = v; game.hud.bump(n); }, get player() { return wrap(game.meThing()); },
+  };
+  t.game.api ||= api; const args = { me, game: api, onStart: f => on('start', f), onUpdate: f => on('update', f), onTouch: f => { on('touch', f); t.watch = true; }, onLeave: f => { on('leave', f); t.watch = true; }, onCrash: f => on('crash', f), onBroken: f => on('broken', f), onKey: (k, f) => { if (typeof k === 'function') { f = k; k = ''; } if (typeof f !== 'function') throw Error('onKey needs a key and something to do'); (t.on.key ||= []).push({ key: String(k).toLowerCase(), f }); }, onSignal: (n, f) => { if (typeof f !== 'function') throw Error('onSignal needs a name and something to do'); (t.on.signal ||= []).push({ name: n, f }); } };
+  const names = Object.keys(args);
+  const fn = new Function(...names, `"use strict";${withPlayer(code)}\n//# sourceURL=crate-script-${t.id}.js`); fn(...names.map(n => args[n]));
+}

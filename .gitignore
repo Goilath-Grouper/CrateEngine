@@ -1,0 +1,5 @@
+node_modules/
+*.exe
+web/game.js
+web/editor.js
+shots/

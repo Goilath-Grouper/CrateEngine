@@ -1,0 +1,121 @@
+// Cars: springs, tyres, gears, crash damage and the computer driver.
+import * as THREE from 'three';
+import { noise } from './build.js';
+const V = THREE.Vector3, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
+const G = [3.1, 2.05, 1.5, 1.16, .93, .76], FINAL = 3.5, REDLINE = 6900, IDLE = 850;
+const torque = r => r < IDLE ? .6 : clamp(.62 + .55 * Math.sin(clamp((r - 700) / 7600, 0, 1) * Math.PI) - (r > 6200 ? (r - 6200) / 1900 : 0), 0, 1.2);
+const SURF = { normal: 1, asphalt: 1, concrete: 1, wood: .9, dirt: .72, grass: .62, sand: .5, snow: .4, ice: .16, sticky: 1.6, grid: 1 };
+
+export class Car {
+  constructor(game, thing, parts) {
+    const o = thing.def, R = game.R; this.game = game; this.t = thing; this.o = o; this.parts = parts; thing.car = this;
+    const b = parts.box, L = b.max.x - b.min.x, H = b.max.y - b.min.y, W = Math.min(b.max.z - b.min.z, 2.6); this.size = [L, H, W];
+    const body = this.body = thing.body = game.world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(...o.pos).setRotation(thing.node.quaternion).setCcdEnabled(true).setAngularDamping(.25).setCanSleep(false));
+    const m = this.mass = Math.max(200, o.weight), rw = parts.wheels[0].userData.r, y0 = Math.max(.2, rw * .62), belt = H * .62, cy = rw + .1;
+    const add = (hx, hy, hz, x, y) => { const c = game.world.createCollider(R.ColliderDesc.roundCuboid(Math.max(.05, hx - .07), Math.max(.03, hy - .07), Math.max(.05, hz - .07), .07).setTranslation(x, y, 0).setDensity(0).setFriction(.22).setRestitution(.12).setCollisionGroups(game.GROUP.car).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(m * 25), body); game.byCollider.set(c.handle, thing); return c; };
+    this.colliders = [add(L / 2 - .03, (belt - y0) / 2, W / 2 - .04, (b.max.x + b.min.x) / 2, (belt + y0) / 2), add(L * .2, (H - belt) / 2 + .06, W * .39, (b.max.x + b.min.x) / 2 - L * .05, (H + belt) / 2 - .06)];
+    body.setAdditionalMassProperties(m, { x: 0, y: cy, z: 0 }, { x: m / 12 * (H * H + W * W) * 1.15, y: m / 12 * (L * L + W * W) * .95, z: m / 12 * (L * L + H * H) }, { x: 0, y: 0, z: 0, w: 1 }, true);
+    this.wheels = parts.wheels.map(n => { const p = n.position, front = p.x > 0; n.rotation.order = 'YXZ'; return { n, r: n.userData.r, w: n.userData.w, at: p.clone(), front, left: p.z < 0, w_: 0, spin: 0, comp: 0, slip: 0, N: 0, on: false, steer: 0, drive: o.drive === 'all' || (o.drive === 'front') === front }; });
+    this.base = Math.abs(this.wheels[0].at.x - this.wheels[2].at.x) || 2.6; this.sag = .085; this.droop = .13; this.k = m * 9.8 / 4 / this.sag; this.c = 2 * Math.sqrt(this.k * m / 4);
+    this.nDrive = this.wheels.filter(w => w.drive).length; this.tq = o.power * 745.7 / (5600 * Math.PI / 30) / 1.1;
+    this.gear = 1; this.rpm = IDLE; this.steer = 0; this.shift = 0; this.load = 0; this.nitro = o.nitro; this.damage = 0; this.dead = false; this.in = { gas: 0, brake: 0, steer: 0, hand: 0, nitro: 0 }; this.flip = 0; this.stuck = 0; this.back = 0; this.air = 0; this.boosted = 0; this.lastHit = -9;
+    this.p = new V(); this.q = new THREE.Quaternion(); this.v = new V(); this.f = new V(); this.u = new V(); this.s = new V(); this.speed = 0; this.surface = 'normal'; this.lane = (Math.random() - .5) * .5; this.mood = .94 + Math.random() * .1;
+    if (o.lights) this.lamps();
+  }
+  lamps() { const b = this.parts.box; for (const z of [-.6, .6]) { const l = new THREE.SpotLight('#ffedcc', 700, 75, .5, .6, 1.45); l.position.set(b.max.x - .1, .7, z); l.target.position.set(b.max.x + 14, -.1, z * 1.6); this.parts.body.add(l, l.target); } }
+  read() { const b = this.body, t = b.translation(), r = b.rotation(), v = b.linvel(); this.p.set(t.x, t.y, t.z); this.q.set(r.x, r.y, r.z, r.w); this.v.set(v.x, v.y, v.z); this.f.set(1, 0, 0).applyQuaternion(this.q); this.u.set(0, 1, 0).applyQuaternion(this.q); this.s.set(0, 0, 1).applyQuaternion(this.q); this.speed = this.v.dot(this.f); }
+  step(dt) {
+    this.read(); const { body, game, o } = this, i = this.in, R = game.R, vf = this.speed, va = Math.abs(vf), hurt = this.dead ? 0 : 1 - this.damage * .45, com = body.worldCom(), C = new V(com.x, com.y, com.z), av = body.angvel(), W = new V(av.x, av.y, av.z);
+    // forward and reverse share the same two pedals
+    let gas = i.gas, brk = i.brake, rev = false; if (vf < 1.5 && i.brake > .05 && i.gas < .05) { rev = true; gas = i.brake; brk = 0; } else if (vf < -1 && i.gas > .05) { brk = i.gas; gas = 0; } if (game.frozen) { this.rev_ = gas; gas = 0; brk = 1; rev = false; }
+    const lim = Math.min(.62, Math.atan(this.base * 11 * o.grip / Math.max(9, vf * vf)) * 1.25 + .05), slide = va > 5 ? Math.atan2(this.v.dot(this.s), va) : 0;
+    const want = clamp(i.steer * lim + clamp(slide, -.5, .5) * .75 * o.assist * (vf > 0 ? 1 : 0), -.62, .62); this.steer += clamp(want - this.steer, -dt * 3.6, dt * 3.6);
+    // engine
+    if (this.shift > 0) this.shift -= dt; const drv = this.wheels.filter(w => w.drive), ww = drv.reduce((a, w) => a + w.w_, 0) / Math.max(1, drv.length), ratio = (rev ? -3.2 : G[this.gear - 1]) * FINAL, free = Math.abs(ww * ratio) * 30 / Math.PI, launch = (game.frozen ? this.rev_ || 0 : gas) * 3400 * clamp(1 - va / 9, 0, 1); let rpm = Math.max(IDLE, free, launch); if (this.dead) rpm = 0;
+    this.rpm += (Math.min(rpm, REDLINE + 150) - this.rpm) * Math.min(1, dt * 14); if (!rev && this.shift <= 0) { const road = va / this.wheels[0].r * G[this.gear - 1] * FINAL * 30 / Math.PI; if (road > 6250 && this.gear < G.length) { this.gear++; this.shift = .16; } else if (this.gear > 1 && road < 2900 + gas * 900 && road * G[this.gear - 2] / G[this.gear - 1] < 5900) { this.gear--; this.shift = .1; } } if (rev) this.gear = 1;
+    this.rev = rev; let T = gas * torque(this.rpm) * this.tq * hurt * (this.shift > 0 ? .15 : 1) * (free > REDLINE ? 0 : 1); this.load = lerp(this.load, this.shift > 0 ? 0 : gas, dt * 12);
+    this.nos = i.nitro && this.nitro > 0 && !this.dead && !rev && !game.frozen; if (this.nos) { this.nitro = Math.max(0, this.nitro - dt); T *= 1.25; } 
+    let contacts = 0; const imp = (f, at) => body.applyImpulseAtPoint({ x: f.x * dt, y: f.y * dt, z: f.z * dt }, { x: at.x, y: at.y, z: at.z }, true);
+    this.squeal = 0; const reach = .35;
+    for (const w of this.wheels) { // where the ground is under each wheel
+      const at = w.at.clone().applyQuaternion(this.q).add(this.p), o0 = at.clone().addScaledVector(this.u, reach), hit = game.world.castRayAndGetNormal(new R.Ray(o0, { x: -this.u.x, y: -this.u.y, z: -this.u.z }), reach + w.r + this.droop, true, R.QueryFilterFlags.EXCLUDE_SENSORS, game.GROUP.ray, undefined, body);
+      w.pcomp = w.comp; w.on = !!hit; if (!hit) { w.comp = Math.max(0, w.comp - dt * 3); w.N = 0; w.hit = null; continue; }
+      w.d = hit.timeOfImpact; w.comp = reach + w.r + this.droop - w.d; w.hit = hit; w.nrm = new V(hit.normal.x, hit.normal.y, hit.normal.z); if (w.nrm.dot(this.u) < 0) w.nrm.negate(); w.pt = o0.addScaledVector(this.u, -w.d); w.o = at; contacts++;
+    }
+    for (let a = 0; a < 4; a++) {
+      const w = this.wheels[a], mate = this.wheels[a ^ 1]; let Tw = w.drive ? T * ratio / this.nDrive * .9 : 0;
+      if (!w.on) { w.slip = 0; w.w_ += Tw / 3 * dt; w.w_ *= 1 - dt * .4; if (i.hand && !w.front || brk > .3) w.w_ *= 1 - Math.min(1, dt * 20); w.w_ = clamp(w.w_, -260, 260); w.spin += w.w_ * dt; continue; }
+      const arm = w.pt.clone().sub(C), vel = W.clone().cross(arm).add(this.v), other = game.byCollider.get(w.hit.collider.handle), hb = w.hit.collider.parent(); if (other?.vel) vel.sub(other.vel);
+      const cv = clamp((w.comp - w.pcomp) / dt, -4, 4); let N = this.k * (w.comp - (this.droop - this.sag)) * 1 + this.c * (cv > 0 ? .32 : .5) * cv + this.k * .45 * (w.comp - (mate.on ? mate.comp : 0)) * .5; if (w.comp > this.droop + .1) N += this.k * 4 * (w.comp - this.droop - .1); N = clamp(N, 0, this.mass * 9.8 * 3.2); w.N = N;
+      imp(w.nrm.clone().multiplyScalar(N), w.pt); if (hb && hb.isDynamic()) hb.applyImpulseAtPoint({ x: 0, y: -N * dt, z: 0 }, w.pt, true);
+      const st = w.front ? this.steer : 0, fw = this.f.clone().multiplyScalar(Math.cos(st)).addScaledVector(this.s, Math.sin(st)); fw.addScaledVector(w.nrm, -fw.dot(w.nrm)).normalize(); const sd = new V().crossVectors(fw, w.nrm).normalize(), vx = vel.dot(fw), vy = vel.dot(sd);
+      const surf = game.surfaceOf(other, w.hit); w.surf = surf; let mu = 1.18 * o.grip * (SURF[surf] ?? 1) * clamp(1.12 - .12 * N / (this.mass * 2.45), .8, 1.1); const J = w.drive ? 2.6 : 1.3, r = w.r;
+      const slipv = w.w_ * r - vx; if (w.drive && Tw && o.assist > 0) Tw *= 1 - o.assist * clamp((Math.abs(slipv) - 1.2 - va * .05) / 3, 0, .96);
+      let lock = i.hand && !w.front; if (lock) mu *= .72;
+      const Bt = lock ? 1e5 : brk * this.mass * (w.front ? 3.4 : 2.2) * r + 12; w.w_ += Tw / J * dt; { const dw = Bt / J * dt; w.w_ = Math.abs(w.w_) < dw ? 0 : w.w_ - Math.sign(w.w_) * dw; }
+      const s2 = w.w_ * r - vx, me = this.mass / 4, sat = x => { x = Math.min(x, 1.5); return x < 1 ? x * (1.5 - .5 * x * x) : 1; };
+      let Fx = s2 / (dt * (r * r / J + 1.6 / me)), Fy = -vy * me * .55 / dt; const cap = mu * N; Fx = clamp(Fx, -cap * sat(Math.abs(s2) / (.5 + va * .07)), cap * sat(Math.abs(s2) / (.5 + va * .07))); const al = Math.atan2(Math.abs(vy), Math.abs(vx) + .6), pk = .13; Fy = clamp(Fy, -cap * sat(al / pk), cap * sat(al / pk));
+      const sl = Math.hypot(s2, vy), fall = lerp(1, .8, clamp((sl - 2.5) / 9, 0, 1)), mag = Math.hypot(Fx, Fy), top = cap * fall; if (mag > top) { Fx *= top / mag; Fy *= top / mag; }
+      w.w_ -= Fx * r / J * dt; w.w_ = clamp(w.w_, -320, 320); w.spin += w.w_ * dt; w.slip = N > 200 ? Math.max(0, sl - 2.4) : 0; if (surf !== 'dirt' && surf !== 'grass' && surf !== 'sand' && surf !== 'snow') this.squeal = Math.max(this.squeal, w.slip);
+      const at = w.pt.clone().addScaledVector(w.nrm, r * .35); imp(fw.multiplyScalar(Fx).addScaledVector(sd, Fy), at);
+    }
+    this.contacts = contacts; const drag = .42 * this.v.length(); imp(this.v.clone().multiplyScalar(-drag - (contacts ? 9 : 0)), C); if (contacts > 1) imp(this.u.clone().multiplyScalar(-vf * vf * .9), C);
+    if (this.nos) imp(this.f.clone().multiplyScalar(this.mass * 5.2), C.clone().addScaledVector(this.u, -.1));
+    if (!contacts) { this.air += dt; const k = this.mass * 1.1 * dt; body.applyTorqueImpulse(this.s.clone().multiplyScalar((i.brake - i.gas) * k * .8).addScaledVector(this.f, i.steer * k * .7), true); } else { if (this.air > .7 && this.t === game.me) game.fire(this.t, 'landed', { seconds: this.air }); this.air = 0; }
+    if (this.u.y < .25 && this.v.length() < 2) { this.flip += dt; if (this.flip > 2.2) this.reset(); } else this.flip = 0;
+    if (this.boosted > 0) this.boosted -= dt;
+  }
+  reset(at) { // back on its wheels, on the road if it has one
+    const b = this.body; this.read(); let p = at?.pos || this.p, y = at ? at.yaw : Math.atan2(-this.f.z, this.f.x); if (!at && this.path) { const k = this.path[this.near(this.p)]; if (k.p.distanceTo(this.p) > this.path.w * .6 || p.y < k.p.y - 2) p = k.p; y = Math.atan2(-k.t.z, k.t.x); }
+    b.setTranslation({ x: p.x, y: p.y + .7, z: p.z }, true); const q = new THREE.Quaternion().setFromAxisAngle(new V(0, 1, 0), y); b.setRotation(q, true); b.setLinvel({ x: 0, y: 0, z: 0 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true); this.t.snap(); this.flip = 0; this.stuck = 0; for (const w of this.wheels) w.w_ = 0;
+  }
+  draw(dt, a) { for (const w of this.wheels) { const y = w.at.y + clamp(w.comp - this.droop, -this.droop, .16); w.vis = w.vis === undefined ? y : lerp(w.vis, y, Math.min(1, dt * 30)); w.n.position.y = w.vis; w.n.rotation.y = w.front ? -this.steer : 0; w.n.rotation.z = -w.spin; } }
+
+  // ---------- crash damage ----------
+  hit(speed, point, dir) { // speed: how much the crash slowed the car, in m/s; dir: which way the push went
+    const now = this.game.time; if (speed < 2.2) return; const s = speed / this.o.tough; this.damage = Math.min(1, this.damage + Math.max(0, s - 2.5) * .017);
+    if (now - this.lastHit > .06) { this.lastHit = now; this.dent(point, dir, clamp(s * .021, 0, .42)); }
+    if (this.damage >= 1 && !this.dead) { this.dead = true; this.game.fire(this.t, 'broken', {}); this.game.fx.burst('fire', this.p.clone().addScaledVector(this.f, this.size[0] * .35).addScaledVector(this.u, .8), 20); }
+  }
+  dent(wp, wd, depth) {
+    if (depth < .015) return; if (!this.skin) this.makeSkin(); const inv = new THREE.Matrix4().compose(this.p, this.q, new V(1, 1, 1)).invert(), p = wp.clone().applyMatrix4(inv), d = wd.clone().transformDirection(inv), [L, H, W] = this.size, rad = .55 + depth * 2.1, seed = this.game.time * 10 | 0;
+    if (Math.sign(d.x) === Math.sign(p.x) && Math.abs(d.x) > .5) d.negate(); const tmp = new V();
+    for (const m of this.skin) {
+      const a = m.pos.array, r0 = m.rest; let any = false;
+      for (let i = 0; i < a.length; i += 3) { const x = a[i], y = a[i + 1], z = a[i + 2], q = Math.hypot(x - p.x, (y - p.y) * .75, z - p.z); if (q > rad) continue; const k = Math.pow(1 - q / rad, 1.4), n = .55 + .9 * noise(x * 6 + 40, z * 6 + y * 5 + 40, seed), f = depth * k * n; tmp.set(a[i] + d.x * f, a[i + 1] + d.y * f * .5 - f * .12, a[i + 2] + d.z * f); const lim = .5, dx = tmp.x - r0[i], dy = tmp.y - r0[i + 1], dz = tmp.z - r0[i + 2], l = Math.hypot(dx, dy, dz), c = l > lim ? lim / l : 1; a[i] = r0[i] + dx * c; a[i + 1] = r0[i + 1] + dy * c; a[i + 2] = r0[i + 2] + dz * c; any = true; }
+      if (any) { m.pos.needsUpdate = true; this.relight(m); if (m.glass && depth > .12 && !m.broken) { m.broken = true; m.mesh.visible = false; this.game.fx.shards(wp, 26); this.game.audio.play('glass', wp, .8); } }
+    }
+    for (const w of this.wheels) { const q = w.at.distanceTo(p); if (q < rad) w.n.rotation.x = (w.n.rotation.x || 0) + (Math.random() - .5) * depth * .5; }
+  }
+  makeSkin() { // a copy of the bodywork that can bend, in the car's own space
+    this.skin = []; const root = this.parts.body; this.t.node.updateWorldMatrix(true, true); const inv = this.t.node.matrixWorld.clone().invert(); const list = []; root.traverse(m => { if (m.isMesh) list.push(m); });
+    for (const m of list) {
+      const M = inv.clone().multiply(m.matrixWorld), g = m.geometry.clone(), n = g.attributes.position.count, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), v = new V(), NM = new THREE.Matrix3().getNormalMatrix(M);
+      for (let i = 0; i < n; i++) { v.fromBufferAttribute(g.attributes.position, i).applyMatrix4(M); v.toArray(pos, i * 3); if (g.attributes.normal) { v.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(NM).normalize(); v.toArray(nor, i * 3); } }
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); const q = new THREE.Mesh(g, m.material); q.castShadow = m.castShadow; q.receiveShadow = true; this.t.node.add(q);
+      const weld = new Map(), id = new Uint32Array(n); for (let i = 0; i < n; i++) { const k = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], nor[i * 3] / 4, nor[i * 3 + 1] / 4, nor[i * 3 + 2] / 4].map(x => Math.round(x * 500)).join(); let w = weld.get(k); if (w === undefined) weld.set(k, w = weld.size); id[i] = w; }
+      this.skin.push({ mesh: q, pos: g.attributes.position, nor: g.attributes.normal, rest: pos.slice(), rn: nor.slice(), id, count: weld.size, index: g.index?.array, glass: /glass|window/i.test(m.material.name) }); m.visible = false;
+    }
+  }
+  relight(m) { const a = m.pos.array, s = new Float32Array(m.count * 3), ix = m.index, n = ix ? ix.length : a.length / 3; for (let t = 0; t < n; t += 3) { const i = ix ? ix[t] : t, j = ix ? ix[t + 1] : t + 1, k = ix ? ix[t + 2] : t + 2, ax = a[j * 3] - a[i * 3], ay = a[j * 3 + 1] - a[i * 3 + 1], az = a[j * 3 + 2] - a[i * 3 + 2], bx = a[k * 3] - a[i * 3], by = a[k * 3 + 1] - a[i * 3 + 1], bz = a[k * 3 + 2] - a[i * 3 + 2], x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx; for (const q of [i, j, k]) { const d = m.id[q] * 3; s[d] += x; s[d + 1] += y; s[d + 2] += z; } }
+    const N = m.nor.array, r = m.rest; for (let i = 0; i < N.length; i += 3) { if (Math.abs(a[i] - r[i]) + Math.abs(a[i + 1] - r[i + 1]) + Math.abs(a[i + 2] - r[i + 2]) < .001) continue; const d = m.id[i / 3] * 3, l = Math.hypot(s[d], s[d + 1], s[d + 2]) || 1; N[i] = s[d] / l; N[i + 1] = s[d + 1] / l; N[i + 2] = s[d + 2] / l; } m.nor.needsUpdate = true; }
+  repair() { this.damage = 0; this.dead = false; if (this.skin) for (const m of this.skin) { m.pos.array.set(m.rest); m.nor.array.set(m.rn); m.pos.needsUpdate = m.nor.needsUpdate = true; m.mesh.visible = true; m.broken = false; } for (const w of this.wheels) w.n.rotation.x = 0; }
+
+  // ---------- following a road ----------
+  near(p, from = -1) { const a = this.path, n = a.length - 1; let b = 0, d = 1e18; const go = i => { const q = a[i].p.distanceToSquared(p); if (q < d) { d = q; b = i; } }; if (from < 0) for (let i = 0; i < n; i++) go(i); else for (let i = -12; i <= 25; i++) go(a.loop ? (from + i + n) % n : clamp(from + i, 0, n)); return b; }
+  think(dt) {
+    const i = this.in, g = this.game, o = this.o; if (this.dead || g.over) { i.gas = 0; i.brake = this.dead ? .2 : .5; i.steer = 0; i.hand = 0; i.nitro = 0; return; } i.hand = 0; i.nitro = 0;
+    let to, vmax = 95; const ram = o.brain === 'ram' || !this.path;
+    if (ram) { const me = g.meThing(); if (!me) { i.gas = 0; i.brake = 1; return; } const mv = me.velocity(), d = me.pos().distanceTo(this.p); to = me.pos().clone().addScaledVector(mv, clamp(d / 28, 0, 1.2)); if (g.w.mode === 'derby' || d < 200) vmax = 18 + 25 * o.skill; else vmax = 40; }
+    else {
+      this.at = this.near(this.p, this.at ?? -1); const a = this.path, n = a.length - 1, step = a.length_ / n, get = m => a[a.loop ? (this.at + Math.round(m / step)) % n : Math.min(n, this.at + Math.round(m / step))];
+      const v = Math.max(5, this.speed), look = get(6 + v * .55), off = clamp(this.lane + (this.dodge || 0), -.75, .75) * (a.w / 2 - 1.4); to = look.p.clone().addScaledVector(look.r, off);
+      if (o.brain === 'cruise') vmax = 11; else { const mu = 8.6 * o.grip * (SURF[a.surface] ?? 1) * lerp(.62, 1.08, o.skill) * this.mood; for (let m = 0; m < v * 2.6 + 12; m += 4) { const k = Math.abs(get(m).k), top = Math.sqrt(mu / Math.max(k, 1e-4)); vmax = Math.min(vmax, Math.sqrt(top * top + 2 * mu * .72 * m)); } vmax = Math.min(vmax, 90) * lerp(.86, 1.03, o.skill); if (this.nitro > .5 && vmax > this.speed + 14 && this.speed > 18 && Math.abs(i.steer) < .15) i.nitro = 1; }
+      if (!a.loop && this.at >= n - 4) { i.gas = 0; i.brake = .7; i.steer = 0; return; }
+      let dg = 0; for (const c of g.cars) if (c !== this) { const r = c.p.clone().sub(this.p), x = r.dot(this.f), z = r.dot(this.s); if (x > 0 && x < 6 + v * .6 && Math.abs(z) < 2.3 && c.speed < this.speed + 2) dg += z > 0 ? -.6 : .6; } this.dodge = lerp(this.dodge || 0, dg, dt * 3);
+    }
+    const r = to.sub(this.p), x = r.dot(this.f), z = r.dot(this.s), ang = Math.atan2(z, x); if (this.back > 0) { this.back -= dt; i.gas = 0; i.brake = 1; i.steer = -clamp(ang * 2, -1, 1); return; }
+    i.steer = clamp(ang * 2.6, -1, 1); const dv = vmax - this.speed; i.gas = dv > 0 ? clamp(dv * .5, .15, 1) : 0; i.brake = dv < -2 ? clamp(-dv * .16, 0, 1) : 0; if (ram && Math.abs(ang) > 1.9 && r.length() < 14) { this.back = .9; }
+    if (Math.abs(ang) > .7 && this.speed > 14) i.gas *= .4; if (!g.frozen && Math.abs(this.speed) < 1.2 && i.gas > .1) { this.stuck += dt; if (this.stuck > 1.6) { this.back = 1.4; this.stuck = 0; this.tries = (this.tries || 0) + 1; if (this.tries > 3 && !ram) { this.reset(); this.tries = 0; } } } else { this.stuck = 0; if (this.speed > 8) this.tries = 0; }
+  }
+}

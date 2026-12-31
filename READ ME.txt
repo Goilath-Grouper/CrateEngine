@@ -1,0 +1,50 @@
+CRATE ENGINE
+
+START
+Double-click CrateEngine.exe. There's nothing to install.
+Windows may say it doesn't know the app, because it isn't signed.
+Choose More info, then Run anyway.
+Keep it in a normal folder, such as Documents, so it can update itself.
+
+YOUR FIRST FIVE MINUTES
+1. Pick Street race and press Play (or F5). Esc pauses. Back to editing returns.
+2. Drag a Jump ramp from the left onto the road, and play again.
+3. Click the ramp. Change its size and color on the right.
+4. Open Ask AI and type: add 10 pine trees along the road
+
+LOOKING AROUND
+Left-drag        look around the scene
+Right-drag       look, and fly with W A S D, Q and E
+Wheel            zoom
+F                go to what you picked
+W  E  R          move, turn, resize
+Ctrl+D           copy
+Delete           remove
+End              put it on the ground
+Ctrl+Z  Ctrl+Y   undo, redo
+F5               play
+F11              full screen
+
+IN THE GAME
+Cars: W S gas and brake, A D steer, Space handbrake, Shift nitro,
+      R reset, C camera, Q look back, H horn, E get in or out
+On foot: W A S D and the mouse, Space jump, Shift run, click to shoot
+Xbox-style controllers work too.
+
+YOUR FILES
+Documents\Crate Engine\Projects         your games
+Documents\Crate Engine\Finished games   the .exe files you made
+Documents\Crate Engine\Shared           .crate files to give to someone
+Documents\Crate Engine\Deleted games    games you deleted
+
+BODY SHOP
+Anything you save in Body Shop shows up at the bottom of the Add tab.
+
+ASK AI
+It uses LM Studio on this PC. Settings can set it up for you.
+Without it, only short requests work, like: add 5 cones, make it night.
+
+CLAUDE
+Settings, Connect the Claude app. Then ask Claude to build a game while
+Crate Engine is open. Or give Claude the file GUIDE FOR CLAUDE.md, and it
+can write a game as a .crate file that you open from the first screen.

@@ -1,0 +1,574 @@
+package main
+
+import (
+	"archive/zip"
+	"context"
+	"crypto/rand"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+//go:embed web
+var webFS embed.FS
+
+var (
+	token   string
+	myHost  string
+	quit    = make(chan bool, 4)
+	clients atomic.Int64
+	lastBye atomic.Int64
+	events  hub
+)
+
+type M = map[string]any
+
+// hub passes news to the open window.
+type hub struct {
+	mu sync.Mutex
+	l  map[chan string]bool
+}
+
+func (h *hub) join() chan string {
+	c := make(chan string, 32)
+	h.mu.Lock()
+	if h.l == nil {
+		h.l = map[chan string]bool{}
+	}
+	h.l[c] = true
+	h.mu.Unlock()
+	return c
+}
+func (h *hub) leave(c chan string) { h.mu.Lock(); delete(h.l, c); h.mu.Unlock() }
+func (h *hub) send(kind string, v any) int {
+	b, _ := json.Marshal(v)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.l {
+		select {
+		case c <- "event: " + kind + "\ndata: " + string(b) + "\n\n":
+		default:
+		}
+	}
+	return len(h.l)
+}
+
+func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--version" {
+		fmt.Println(version)
+		return
+	}
+	if z := myGame(); z != nil {
+		runGame(z)
+		return
+	}
+	initDirs()
+	set = loadSettings()
+	for _, a := range os.Args[1:] {
+		if a == "--mcp" {
+			runMCP(os.Stdin, os.Stdout)
+			return
+		}
+	}
+	if len(os.Args) == 3 && os.Args[1] == "--export" { // for tests and scripts
+		p, err := exportGame(os.Args[2])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println(p)
+		return
+	}
+	go tidy()
+	var l net.Listener
+	var err error
+	took := false
+	if h, k, ok := strings.Cut(os.Getenv("CRATE_TAKEOVER"), " "); ok { // just updated: the old one is closing
+		os.Unsetenv("CRATE_TAKEOVER")
+		_, _ = h, k
+		took = true
+		time.Sleep(900 * time.Millisecond)
+	}
+	if l, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+		fatal("Crate Engine couldn't start: " + err.Error())
+	}
+	b := make([]byte, 16)
+	rand.Read(b)
+	token = hex.EncodeToString(b)
+	myHost = l.Addr().String()
+	lastBye.Store(time.Now().Add(60 * time.Second).UnixNano())
+	go http.Serve(l, guard(myHost, routes()))
+	go upd.background()
+	addr := "http://" + myHost + "/?k=" + token
+	live := filepath.Join(dataDir, "live.json") // how the chat tools find the open window
+	writeJSON(live, M{"host": myHost, "key": token})
+	done := func() {
+		var x struct{ Key string }
+		if b, err := os.ReadFile(live); err == nil && json.Unmarshal(b, &x) == nil && x.Key == token {
+			os.Remove(live)
+		}
+		if upd.get().Phase == "ready" { // put the update in on the way out
+			upd.swap()
+		}
+	}
+	_ = took
+	if f := os.Getenv("CRATE_URLFILE"); f != "" { // for tests
+		os.WriteFile(f, []byte(addr), 0600)
+		waitClients(20 * time.Second)
+		done()
+		return
+	}
+	if runWindow("Crate Engine", addr, dataDir, true, func() { events.send("closing", nil); time.Sleep(700 * time.Millisecond) }) {
+		done()
+		return
+	}
+	edgeOrNothing(addr)
+	waitClients(12 * time.Second)
+	done()
+}
+
+// waitClients keeps going until every window has been closed for a while.
+func waitClients(grace time.Duration) {
+	for {
+		select {
+		case <-quit:
+			return
+		case <-time.After(time.Second):
+		}
+		if clients.Load() == 0 && time.Now().UnixNano()-lastBye.Load() > int64(grace) {
+			return
+		}
+	}
+}
+
+// guard lets only this app's own window in.
+func guard(host string, h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		api := strings.HasPrefix(r.URL.Path, "/api/")
+		o := r.Header.Get("Origin")
+		if r.Host != host || api && o != "" && o != "http://"+host || api && r.Header.Get("X-Key") != token && r.URL.Query().Get("k") != token {
+			http.Error(w, "no", 403)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		h.ServeHTTP(w, r)
+	})
+}
+func reply(w http.ResponseWriter, v any, err error) {
+	w.Header().Set("Content-Type", "application/json")
+	if err != nil {
+		w.WriteHeader(400)
+		v = M{"error": err.Error()}
+	}
+	e := json.NewEncoder(w)
+	e.SetEscapeHTML(false)
+	e.Encode(v)
+}
+func body(r *http.Request, v any) error {
+	return json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxProject)).Decode(v)
+}
+
+var pages = map[string]string{"index.html": "text/html", "editor.js": "text/javascript", "editor.css": "text/css", "game.html": "text/html", "game.js": "text/javascript", "game.css": "text/css", "icon.png": "image/png"}
+
+func servePage(w http.ResponseWriter, name string) {
+	b, err := webFS.ReadFile("web/" + name)
+	if err != nil {
+		http.Error(w, "not here", 404)
+		return
+	}
+	t := pages[name]
+	if strings.HasPrefix(t, "text/") {
+		t += "; charset=utf-8"
+	}
+	w.Header().Set("Content-Type", t)
+	w.Write(b)
+}
+func serveLib(w http.ResponseWriter, r *http.Request) {
+	b, err := webFS.ReadFile("web/lib/" + r.PathValue("f"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Access-Control-Allow-Origin", "*") // the game preview is walled off from the editor, but may read these
+	w.Header().Set("Content-Type", map[string]string{".glb": "model/gltf-binary", ".webp": "image/webp"}[filepath.Ext(r.PathValue("f"))])
+	w.Write(b)
+}
+
+func routes() http.Handler {
+	m := http.NewServeMux()
+	m.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { servePage(w, "index.html") })
+	for f := range pages {
+		m.HandleFunc("GET /"+f, func(w http.ResponseWriter, r *http.Request) { servePage(w, f) })
+	}
+	m.HandleFunc("GET /lib/{f}", serveLib)
+	get := func(p string, f func(r *http.Request) (any, error)) {
+		m.HandleFunc("GET /api/"+p, func(w http.ResponseWriter, r *http.Request) { v, err := f(r); reply(w, v, err) })
+	}
+	type req struct {
+		ID, Name, What, Data, Text, System, Asset string
+		Project, Schema                           json.RawMessage
+	}
+	post := func(p string, f func(r *http.Request, q req) (any, error)) {
+		m.HandleFunc("POST /api/"+p, func(w http.ResponseWriter, r *http.Request) {
+			var q req
+			if err := body(r, &q); err != nil && !errors.Is(err, io.EOF) {
+				reply(w, nil, errors.New("that was too big or didn't arrive in one piece"))
+				return
+			}
+			v, err := f(r, q)
+			if v == nil {
+				v = M{"ok": true}
+			}
+			reply(w, v, err)
+		})
+	}
+	get("start", func(*http.Request) (any, error) {
+		return M{"version": version, "folder": homeDir, "settings": settings(), "rec": recName, "code": claudeCodeLine()}, nil
+	})
+	get("projects", func(*http.Request) (any, error) { return listProjects(), nil })
+	m.HandleFunc("GET /api/project", func(w http.ResponseWriter, r *http.Request) {
+		b, err := readProject(r.URL.Query().Get("id"))
+		if err != nil {
+			reply(w, nil, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(b)
+	})
+	m.HandleFunc("GET /api/thumb", func(w http.ResponseWriter, r *http.Request) {
+		if id := r.URL.Query().Get("id"); okName(id) {
+			http.ServeFile(w, r, filepath.Join(projDir(), id, "thumb.jpg"))
+		}
+	})
+	post("project/new", func(_ *http.Request, q req) (any, error) {
+		id, err := newProject(q.Name, q.Project)
+		return M{"id": id}, err
+	})
+	post("project/save", func(_ *http.Request, q req) (any, error) { return nil, saveProject(q.ID, q.Project) })
+	post("project/thumb", func(_ *http.Request, q req) (any, error) { return nil, saveThumb(q.ID, q.Data) })
+	post("project/delete", func(_ *http.Request, q req) (any, error) { return nil, deleteProject(q.ID) })
+	post("project/share", func(_ *http.Request, q req) (any, error) {
+		if !okName(q.ID) {
+			return nil, errGone
+		}
+		d := filepath.Join(homeDir, "Shared")
+		os.MkdirAll(d, 0755)
+		p := filepath.Join(d, q.ID+".crate")
+		f, err := os.Create(p)
+		if err != nil {
+			return nil, errors.New("Windows wouldn't let me write that file")
+		}
+		err = packProject(f, q.ID, "thumb.jpg")
+		if e := f.Close(); err == nil {
+			err = e
+		}
+		if err == nil {
+			showFile(p)
+		}
+		return M{"path": p}, err
+	})
+	m.HandleFunc("POST /api/project/import", func(w http.ResponseWriter, r *http.Request) {
+		b, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, 1<<30))
+		if err != nil {
+			reply(w, nil, errors.New("that file is too big"))
+			return
+		}
+		id, err := unpackProject(b, strings.TrimSuffix(r.URL.Query().Get("name"), ".crate"))
+		reply(w, M{"id": id}, err)
+	})
+	get("files", func(r *http.Request) (any, error) { return listFiles(r.URL.Query().Get("id")), nil })
+	m.HandleFunc("GET /api/file", func(w http.ResponseWriter, r *http.Request) {
+		p, err := filePath(r.URL.Query().Get("id"), r.URL.Query().Get("name"))
+		if err != nil {
+			reply(w, nil, err)
+			return
+		}
+		http.ServeFile(w, r, p)
+	})
+	m.HandleFunc("POST /api/file", func(w http.ResponseWriter, r *http.Request) {
+		b, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, 300<<20))
+		if err != nil {
+			reply(w, nil, errors.New("that file is bigger than 300 MB"))
+			return
+		}
+		n, err := addFile(r.URL.Query().Get("id"), r.URL.Query().Get("name"), b)
+		reply(w, M{"name": n}, err)
+	})
+	get("shop", func(*http.Request) (any, error) { return shopItems(), nil })
+	m.HandleFunc("GET /api/shop/thumb", func(w http.ResponseWriter, r *http.Request) {
+		if id := r.URL.Query().Get("id"); okName(id) {
+			http.ServeFile(w, r, filepath.Join(shopDir(), id, "thumb.png"))
+		}
+	})
+	post("shop/take", func(_ *http.Request, q req) (any, error) {
+		n, err := takeFromShop(q.ID, q.Asset)
+		return M{"name": n}, err
+	})
+	post("export", func(_ *http.Request, q req) (any, error) {
+		p, err := exportGame(q.ID)
+		if err != nil {
+			return nil, err
+		}
+		s, _ := os.Stat(p)
+		showFile(p)
+		return M{"path": p, "size": s.Size()}, nil
+	})
+	post("open", func(_ *http.Request, q req) (any, error) {
+		switch q.What {
+		case "lmstudio":
+			openURL("https://lmstudio.ai/download")
+		case "folder":
+			openFolder(homeDir)
+		case "game":
+			if okName(q.ID) {
+				openFolder(filepath.Join(projDir(), q.ID))
+			}
+		case "repo":
+			openURL("https://github.com/" + repo)
+		}
+		return nil, nil
+	})
+	post("window", func(_ *http.Request, q req) (any, error) {
+		if q.What == "full" {
+			windowFull()
+		} else if q.What == "title" {
+			windowTitle(q.Text)
+		}
+		return nil, nil
+	})
+	m.HandleFunc("GET /api/live", func(w http.ResponseWriter, r *http.Request) { // stays open while the window is
+		clients.Add(1)
+		c := events.join()
+		defer func() { events.leave(c); lastBye.Store(time.Now().UnixNano()); clients.Add(-1) }()
+		w.Header().Set("Content-Type", "text/event-stream")
+		f := w.(http.Flusher)
+		fmt.Fprint(w, ": hi\n\n")
+		f.Flush()
+		for {
+			select {
+			case <-r.Context().Done():
+				return
+			case s := <-c:
+				fmt.Fprint(w, s)
+			case <-time.After(5 * time.Second):
+				fmt.Fprint(w, ": hi\n\n")
+			}
+			f.Flush()
+		}
+	})
+	get("status", func(r *http.Request) (any, error) {
+		return M{"update": upd.get(), "github": gh.get(), "lm": LM{settings()}.status(r.Context()), "setup": setup.get(), "chat": chatLinked(), "claude": claudeLinked(), "windows": clients.Load()}, nil
+	})
+	post("ask", func(r *http.Request, q req) (any, error) {
+		l := LM{settings()}
+		id, err := l.ready(r.Context(), func(s string) { events.send("step", s) })
+		if err != nil {
+			return M{}, err
+		}
+		events.send("step", "Thinking it through")
+		var sc map[string]any
+		if json.Unmarshal(q.Schema, &sc) != nil {
+			return nil, errors.New("bad schema")
+		}
+		return l.ask(r.Context(), id, q.System, q.Text, "changes", sc)
+	})
+	post("lm/setup", func(*http.Request, req) (any, error) { setup.start(LM{settings()}); return setup.get(), nil })
+	post("lm/stop", func(*http.Request, req) (any, error) {
+		setup.mu.Lock()
+		if setup.cancel != nil {
+			setup.cancel()
+		}
+		setup.mu.Unlock()
+		return nil, nil
+	})
+	post("lm/chat", func(*http.Request, req) (any, error) { return nil, linkChat() })
+	post("claude", func(*http.Request, req) (any, error) { return nil, linkClaude() })
+	m.HandleFunc("POST /api/settings", func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			LMURL   *string  `json:"lm_url"`
+			LMToken *string  `json:"lm_token"`
+			Model   *string  `json:"model"`
+			Quality *string  `json:"quality"`
+			Volume  *float64 `json:"volume"`
+			Auto    *bool    `json:"auto_update"`
+		}
+		if err := body(r, &q); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		if q.LMURL != nil {
+			u, err := url.Parse(strings.TrimSpace(*q.LMURL))
+			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+				reply(w, nil, errors.New("that address should look like http://localhost:1234"))
+				return
+			}
+			*q.LMURL = u.Scheme + "://" + u.Host
+		}
+		err := edit(func(s *Settings) {
+			if q.LMURL != nil {
+				s.LMURL = *q.LMURL
+			}
+			if q.LMToken != nil {
+				s.LMToken = strings.TrimSpace(*q.LMToken)
+			}
+			if q.Model != nil {
+				s.Model = *q.Model
+			}
+			if q.Quality != nil {
+				s.Quality = *q.Quality
+			}
+			if q.Volume != nil {
+				s.Volume = min(1, max(0, *q.Volume))
+			}
+			if q.Auto != nil {
+				s.NoUpdate = !*q.Auto
+			}
+		})
+		reply(w, settings(), err)
+	})
+	remoteRoutes(m)
+	githubRoutes(m)
+	post("update/check", func(*http.Request, req) (any, error) { upd.check(true); return upd.get(), nil })
+	post("update/restart", func(*http.Request, req) (any, error) {
+		err := upd.restart()
+		if err == nil {
+			go func() { time.Sleep(300 * time.Millisecond); windowClose() }()
+		}
+		return nil, err
+	})
+	return m
+}
+
+// ---- playing a finished game ----
+func runGame(z *zip.Reader) {
+	files := map[string]*zip.File{}
+	for _, f := range z.File {
+		files[f.Name] = f
+	}
+	read := func(n string) []byte {
+		f := files[n]
+		if f == nil {
+			return nil
+		}
+		r, err := f.Open()
+		if err != nil {
+			return nil
+		}
+		defer r.Close()
+		b, _ := io.ReadAll(r)
+		return b
+	}
+	var p struct{ Name string }
+	json.Unmarshal(read("game.json"), &p)
+	name := fileName(p.Name, "Game")
+	c, err := os.UserConfigDir()
+	if err != nil {
+		c = os.TempDir()
+	}
+	if d := os.Getenv("CRATE_HOME"); d != "" {
+		c = d
+	}
+	dir := filepath.Join(c, "Crate Engine games", name)
+	os.MkdirAll(dir, 0755)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		fatal(name + " couldn't start: " + err.Error())
+	}
+	host := l.Addr().String()
+	b := make([]byte, 12)
+	rand.Read(b)
+	key := hex.EncodeToString(b)
+	m := http.NewServeMux()
+	base := "/" + key + "/"
+	m.HandleFunc("GET "+base+"{$}", func(w http.ResponseWriter, r *http.Request) { servePage(w, "game.html") })
+	for _, f := range []string{"game.js", "game.css"} {
+		m.HandleFunc("GET "+base+f, func(w http.ResponseWriter, r *http.Request) { servePage(w, f) })
+	}
+	m.HandleFunc("GET "+base+"lib/{f}", serveLib)
+	send := func(n string, t string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			k := n
+			if f := r.PathValue("f"); f != "" {
+				k += f
+			}
+			b := read(k)
+			if b == nil {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", t)
+			w.Write(b)
+		}
+	}
+	m.HandleFunc("GET "+base+"game.json", send("game.json", "application/json"))
+	m.HandleFunc("GET "+base+"cover.jpg", send("cover.jpg", "image/jpeg"))
+	m.HandleFunc("GET "+base+"files/{f}", send("files/", "application/octet-stream"))
+	save := filepath.Join(dir, "save.json")
+	var mu sync.Mutex
+	m.HandleFunc("GET "+base+"api/save", func(w http.ResponseWriter, r *http.Request) {
+		lastBye.Store(time.Now().Add(24 * time.Hour).UnixNano())
+		b, err := os.ReadFile(save)
+		if err != nil || !json.Valid(b) {
+			b = []byte("{}")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(b)
+	})
+	m.HandleFunc("POST "+base+"api/save", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		var q, all map[string]map[string]any
+		b, _ := os.ReadFile(save)
+		json.Unmarshal(b, &all)
+		if all == nil {
+			all = map[string]map[string]any{}
+		}
+		if json.NewDecoder(io.LimitReader(r.Body, 8<<20)).Decode(&q) == nil {
+			for k, v := range q {
+				if all[k] == nil {
+					all[k] = map[string]any{}
+				}
+				for a, x := range v {
+					all[k][a] = x
+				}
+			}
+			writeJSON(save, all)
+		}
+	})
+	m.HandleFunc("POST "+base+"api/full", func(w http.ResponseWriter, r *http.Request) { windowFull() })
+	m.HandleFunc("POST "+base+"api/quit", func(w http.ResponseWriter, r *http.Request) { windowClose(); quit <- true })
+	go http.Serve(l, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if o := r.Header.Get("Origin"); r.Host != host || o != "" && o != "http://"+host {
+			http.Error(w, "no", 403)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		m.ServeHTTP(w, r)
+	}))
+	addr := "http://" + host + base
+	if f := os.Getenv("CRATE_URLFILE"); f != "" {
+		os.WriteFile(f, []byte(addr), 0600)
+		<-quit
+		return
+	}
+	if runWindow(p.Name, addr, filepath.Join(dir), true, nil) {
+		return
+	}
+	edgeOrNothing(addr)
+	<-quit
+}
+
+var _ = context.Background

@@ -1,0 +1,23 @@
+// The page a game runs in: inside the editor it is handed the game, in a finished .exe it loads its own.
+import { Game } from './game.js';
+import { setFiles } from './build.js';
+import { tidyProject } from './data.js';
+const el = document.getElementById('game'), load = document.getElementById('load'), inside = window.parent !== window; let g;
+const up = m => { if (inside) parent.postMessage(m, '*'); }; const post = (p, b) => fetch(p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) }).catch(() => { });
+async function begin(project, { files = {}, scene, quality = 'high', volume = .8, saved = {}, test } = {}) {
+  const own = async p => { if (files[p]) return files[p]; const r = await fetch(p.startsWith('lib/') ? './' + p : './files/' + encodeURIComponent(p.replace(/^assets\//, ''))); if (!r.ok) throw Error(`Couldn't find ${p}`); return r.arrayBuffer(); }; setFiles(own);
+  g = new Game(el, { onEvent: (type, data) => {
+    if (type === 'progress') load.firstElementChild.style.width = data * 100 + '%'; if (type === 'started') { load.classList.add('off'); g.canvas.focus(); }
+    if (inside) { up({ crate: type, data }); return; } if (type === 'quit') post('api/quit'); if (type === 'save') post('api/save', { saved: data }); if (type === 'pref') post('api/save', { pref: data }); if (type === 'crash') { load.classList.remove('off'); load.textContent = 'The game stopped because of an error. Close it and open it again.'; }
+  } }); g.embedded = inside; g.quality = quality; g.audio.vol = volume; g.saved = saved; window.__game = g;
+  const p = tidyProject(project), snd = [...new Set(p.scenes.flatMap(s => [s.world.music, ...s.objects.flatMap(o => o.rules.flatMap(r => r.do.filter(a => a.type === 'sound').map(a => a.name)))]).filter(n => n && n.startsWith('assets/')))]; for (const n of snd) own(n).then(b => g.audio.file(n, b)).catch(() => up({ crate: 'warn', data: `${n} is missing` }));
+  document.title = p.name; const t = document.getElementById('title'); if (!inside && t) { t.querySelector('h1').textContent = p.name; t.classList.add('on'); await new Promise(r => { t.querySelector('button').onclick = r; const k = e => { if (e.key === 'Enter' || e.key === ' ') { removeEventListener('keydown', k); r(); } }; addEventListener('keydown', k); }); t.classList.remove('on'); g.audio.start(); } load.classList.remove('off'); if (test) { const go = g.start.bind(g); g.start = () => { g.running = true; go(); g.running = false; }; } await g.load(p, scene ?? p.start); if (test) up({ crate: 'tested', data: trial(test) });
+}
+// trial plays without drawing, as fast as it can, and says what happened
+function trial({ seconds, keys }) {
+  const n = Math.round(seconds * 60), draw = g.gl.render, r1 = x => Math.round(x * 10) / 10, spot = () => { const m = g.meThing(); if (!m) return 'nobody'; const p = m.pos(); return `${m.name} at x ${r1(p.x)}, y ${r1(p.y)}, z ${r1(p.z)}${m.car ? `, ${Math.round(m.car.speed * 2.237)} mph, condition ${Math.round(100 - m.car.damage * 100)}%` : `, health ${Math.round(m.health)}`}`; }, from = spot(), log = []; g.gl.render = () => { }; let end = 0; for (let i = 0; i < n && g.scene; i++) { g.keys = new Set((keys || []).map(k => String(k).toLowerCase())); g.frame(1 / 60); end = i; if (g.over) { log.push(g.over === 'win' ? 'The player won.' : 'The player lost.'); break; } } g.gl.render = draw;
+  return { time: r1((end + 1) / 60), report: `the player started as ${from} and got to ${spot()}. Numbers: ${JSON.stringify(g.numbers)}. ${g.cars.length > 1 ? `Cars: ${g.cars.map(c => `${c.t.name} ${Math.round(c.speed * 2.237)} mph${c.r ? ` lap ${c.r.lap}` : ''}${c.dead ? ' wrecked' : ''}`).join(', ')}. ` : ''}${log.join(' ')}` };
+}
+addEventListener('error', e => up({ crate: 'crash', data: e.message })); addEventListener('unhandledrejection', e => up({ crate: 'crash', data: String(e.reason?.stack || e.reason) }));
+if (inside) { addEventListener('message', e => { if (e.source !== parent || !e.data?.crate) return; const m = e.data; if (m.crate === 'play') begin(m.project, m).catch(x => up({ crate: 'crash', data: String(x?.stack || x) })); if (m.crate === 'stop') { g?.stop(); up({ crate: 'stopped' }); } }); up({ crate: 'ready' }); }
+else (async () => { const s = await fetch('api/save').then(r => r.json()).catch(() => ({})); const p = await fetch('game.json').then(r => r.json()); begin(p, { quality: s.pref?.quality || 'high', volume: s.pref?.volume ?? .8, saved: s.saved || {} }).catch(e => { load.textContent = "This game couldn't start: " + e.message; }); addEventListener('keydown', e => { if (e.key === 'F11' || e.key === 'Enter' && e.altKey) { e.preventDefault(); post("api/full"); } }); })();

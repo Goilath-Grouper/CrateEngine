@@ -1,0 +1,218 @@
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestNewer(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		w    bool
+	}{{"1.3.1", "1.3.0", true}, {"1.10.0", "1.9.9", true}, {"1.3.0", "1.3.0", false}, {"1.2.9", "1.3.0", false}, {"1.4", "1.3.0", false}, {"../x", "1.0.0", false}} {
+		if newer(c.a, c.b) != c.w {
+			t.Fatal(c)
+		}
+	}
+}
+func TestNames(t *testing.T) {
+	for in, want := range map[string]string{"My game": "My game", `a/b\c:d*"?<>|`: "a b c d", "...": "Game", "CON": "My CON", "con.txt": "My con.txt", "  Café 2 ": "Café 2", "../../x": "x", "": "Game"} {
+		if g := fileName(in, "Game"); g != want {
+			t.Errorf("%q gave %q, wanted %q", in, g, want)
+		}
+	}
+	for _, bad := range []string{"", ".", "..", "../x", `a\b`, "a/b", "c:", "x."} {
+		if okName(bad) {
+			t.Errorf("%q should be refused", bad)
+		}
+	}
+}
+func TestGames(t *testing.T) {
+	homeDir, dataDir = t.TempDir(), t.TempDir()
+	os.MkdirAll(projDir(), 0755)
+	g := json.RawMessage(`{"name":"Fast & loud","scenes":[{"objects":[{"kind":"model","model":"assets/a b.glb"}]}]}`)
+	id, err := newProject("Fast & loud", g)
+	if err != nil || id != "Fast loud" {
+		t.Fatal(id, err)
+	}
+	if id2, _ := newProject("Fast & loud", g); id2 != "Fast loud 2" {
+		t.Fatal(id2)
+	}
+	if saveProject(id, json.RawMessage(`{"oops"`)) == nil || saveProject("../x", g) == nil {
+		t.Fatal("saved something broken")
+	}
+	glb := append([]byte("glTF"), make([]byte, 60)...)
+	if n, err := addFile(id, "a b.glb", glb); err != nil || n != "a b.glb" {
+		t.Fatal(n, err)
+	}
+	if n, _ := addFile(id, "a b.glb", append(glb, 1)); n != "a b 2.glb" {
+		t.Fatal("wrote over another file:", n)
+	}
+	for _, bad := range []string{"x.exe", "../x.js", "x.glb.bat"} {
+		if _, err := addFile(id, bad, glb); err == nil {
+			t.Fatal("took", bad)
+		}
+	}
+	var b bytes.Buffer
+	if err := packProject(&b, id, "thumb.jpg"); err != nil {
+		t.Fatal(err)
+	}
+	id3, err := unpackProject(b.Bytes(), "x")
+	if err != nil || id3 != "Fast loud 3" {
+		t.Fatal(id3, err)
+	}
+	if l := listFiles(id3); len(l) != 1 || l[0] != "a b.glb" { // the unused file stays behind
+		t.Fatal(l)
+	}
+	var e bytes.Buffer // a file that tries to land outside its folder
+	z := zip.NewWriter(&e)
+	for n, x := range map[string]string{"game.json": `{"name":"Evil"}`, "files/../../../evil.glb": "glTF", `files/..\evil.glb`: "glTF", "files/run.exe": "MZ"} {
+		w, _ := z.Create(n)
+		w.Write([]byte(x))
+	}
+	z.Close()
+	id4, err := unpackProject(e.Bytes(), "x")
+	if err != nil || len(listFiles(id4)) != 0 {
+		t.Fatal(err, listFiles(id4))
+	}
+	if m, _ := filepath.Glob(filepath.Join(homeDir, "*.glb")); m != nil {
+		t.Fatal(m)
+	}
+	if err := deleteProject(id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readProject(id); err == nil {
+		t.Fatal("still there")
+	}
+}
+func TestGuard(t *testing.T) {
+	token = "k1"
+	s := guard("127.0.0.1:5", routes())
+	try := func(path, host, origin, key string) int {
+		r := httptest.NewRequest("GET", path, nil)
+		r.Host = host
+		r.Header.Set("Origin", origin)
+		r.Header.Set("X-Key", key)
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		return w.Code
+	}
+	homeDir = t.TempDir()
+	for i, c := range []struct {
+		p, h, o, k string
+		w          int
+	}{{"/api/projects", "127.0.0.1:5", "", "k1", 200}, {"/api/projects", "127.0.0.1:5", "", "", 403}, {"/api/projects", "evil.com", "", "k1", 403}, {"/api/projects", "127.0.0.1:5", "null", "k1", 403}, {"/lib/cone.glb", "127.0.0.1:5", "null", "", 200}, {"/lib/..%2fgame.js", "127.0.0.1:5", "", "", 404}} {
+		if g := try(c.p, c.h, c.o, c.k); g != c.w {
+			t.Errorf("%d: got %d", i, g)
+		}
+	}
+}
+
+// Builds two versions of the real app and lets the old one update itself.
+func TestUpdateForReal(t *testing.T) {
+	dir := t.TempDir()
+	build := func(v, name string) string {
+		p := filepath.Join(dir, name)
+		if o, err := exec.Command("go", "build", "-ldflags", "-X main.version="+v, "-o", p, ".").CombinedOutput(); err != nil {
+			t.Fatal(string(o))
+		}
+		return p
+	}
+	next, _ := os.ReadFile(build("9.9.9", "next.exe"))
+	good := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/latest/download/latest.json":
+			h := strings.Repeat("0", 64)
+			if good {
+				h = fmt.Sprintf("%x", sha256.Sum256(next))
+			}
+			json.NewEncoder(w).Encode(release{Version: "9.9.9", SHA256: h, Size: int64(len(next)), Notes: "New things"})
+		case "/download/v9.9.9/CrateEngine.exe":
+			w.Write(next)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	app := filepath.Join(dir, "app dir")
+	os.Mkdir(app, 0755)
+	exe := filepath.Join(app, "CrateEngine.exe")
+	os.Rename(build("0.0.1", "old.exe"), exe)
+	uf := filepath.Join(dir, "url")
+	c := exec.Command(exe)
+	c.Env = append(os.Environ(), "CRATE_HOME="+filepath.Join(dir, "home"), "CRATE_FEED="+srv.URL, "CRATE_URLFILE="+uf)
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan bool)
+	go func() { c.Wait(); close(ended) }()
+	var u *url.URL
+	for i := 0; i < 100 && u == nil; i++ {
+		if b, err := os.ReadFile(uf); err == nil && len(b) > 0 {
+			u, _ = url.Parse(string(b))
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if u == nil {
+		t.Fatal("didn't start")
+	}
+	call := func(m, p string) (s struct{ Update UpdateState }) {
+		q, _ := http.NewRequest(m, "http://"+u.Host+"/api/"+p, strings.NewReader("{}"))
+		q.Header.Set("X-Key", u.Query().Get("k"))
+		if r, err := http.DefaultClient.Do(q); err == nil {
+			json.NewDecoder(r.Body).Decode(&s)
+			r.Body.Close()
+		}
+		return
+	}
+	wait := func(f func(UpdateState) bool) UpdateState {
+		var s UpdateState
+		for i := 0; i < 300; i++ {
+			if s = call("GET", "status").Update; f(s) {
+				return s
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+		t.Fatalf("stuck at %+v", s)
+		return s
+	}
+	if s := wait(func(s UpdateState) bool { return s.Phase == "" && s.Err != "" }); !strings.Contains(s.Err, "match") { // found by itself, and thrown away
+		t.Fatal(s.Err)
+	}
+	if _, err := os.Stat(filepath.Join(app, "CrateEngine-update.exe")); err == nil {
+		t.Fatal("left a bad download behind")
+	}
+	good = true
+	call("POST", "update/check")
+	if s := wait(func(s UpdateState) bool { return s.Phase == "ready" }); s.Notes != "New things" {
+		t.Fatal(s)
+	}
+	q, _ := http.NewRequest("GET", "http://"+u.Host+"/api/live?k="+u.Query().Get("k"), nil) // open a window, then close it
+	r, err := http.DefaultClient.Do(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(500 * time.Millisecond)
+	r.Body.Close()
+	select {
+	case <-ended:
+	case <-time.After(60 * time.Second):
+		t.Fatal("didn't close")
+	}
+	if o, err := exec.Command(exe, "--version").Output(); err != nil || strings.TrimSpace(string(o)) != "9.9.9" {
+		t.Fatal("not installed on close", string(o), err)
+	}
+}

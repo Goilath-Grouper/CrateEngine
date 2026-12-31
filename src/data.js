@@ -1,0 +1,166 @@
+// What a game is made of. The editor, the game player, the AI helper and the guide all read these lists.
+
+export const FORMAT = 1;
+export const clone = o => JSON.parse(JSON.stringify(o));
+export const uid = () => Math.random().toString(36).slice(2, 9);
+
+export const FINISHES = { matte: 'Matte', satin: 'Satin', gloss: 'Glossy paint', metal: 'Metal', chrome: 'Chrome', glass: 'Glass', glow: 'Glowing' };
+export const TEXTURES = { plain: 'Plain', grid: 'Grid', asphalt: 'Asphalt', concrete: 'Concrete', brick: 'Brick', wood: 'Wood', metal: 'Metal plate', grass: 'Grass', dirt: 'Dirt', sand: 'Sand', rock: 'Rock', snow: 'Snow', tiles: 'Tiles', stripes: 'Hazard stripes', checker: 'Checkered' };
+export const GROUNDS = { grass: 'Grass', asphalt: 'Asphalt', concrete: 'Concrete', dirt: 'Dirt', sand: 'Sand', snow: 'Snow', grid: 'Grid', none: 'No ground' };
+export const TIMES = { morning: 'Morning', day: 'Day', sunset: 'Sunset', night: 'Night', overcast: 'Overcast' };
+export const SURFACES = { normal: 'Normal', dirt: 'Loose dirt', ice: 'Ice', sticky: 'Extra grip' };
+export const PHYSICS = { fixed: 'Stays put', moves: 'Can be knocked around', none: 'Nothing can touch it' };
+export const BRAINS = { race: 'Race along a road', ram: 'Chase and ram the player', cruise: 'Drive slowly along a road' };
+export const MINDS = { stand: 'Stands still', wander: 'Wanders around', chase: 'Chases the player', shoot: 'Shoots at the player', flee: 'Runs from the player' };
+export const SOUNDS = { pickup: 'Pickup', coin: 'Coin', jump: 'Jump', boing: 'Boing', crash: 'Crash', explosion: 'Explosion', hit: 'Hit', shoot: 'Shot', win: 'Win', lose: 'Lose', click: 'Click', beep: 'Beep', horn: 'Car horn', whoosh: 'Whoosh', powerup: 'Power up', door: 'Door' };
+export const MODES = { free: 'No goal, just play', race: 'Race: finish the laps', score: 'Reach a score', survive: 'Survive until time runs out', derby: 'Demolition derby: last car running' };
+
+const shape = (kind, size, x = {}) => ({ kind, size, color: '#c9ccc6', finish: 'matte', texture: 'plain', physics: 'fixed', weight: 0, bounce: .1, slip: .7, ...x });
+export const DEFAULTS = {
+  box: shape('box', [2, 1, 2]),
+  ball: shape('ball', [1, 1, 1], { physics: 'moves', bounce: .5 }),
+  cylinder: shape('cylinder', [1, 1, 1]),
+  cone: shape('cone', [1, 1.5, 1]),
+  ramp: shape('ramp', [8, 2, 4], { texture: 'wood', color: '#c08a55' }),
+  loop: shape('loop', [17, 17, 9], { color: '#e8a21d', finish: 'satin' }),
+  sign: { kind: 'sign', size: [4, 1.6, .15], text: 'Hello', color: '#f3f1e7', back: '#1f3d36', physics: 'none' },
+  model: { kind: 'model', model: '', scale: 1, turn: 0, physics: 'fixed', weight: 0, bounce: .1, slip: .7 },
+  car: { kind: 'car', model: 'lib/muscle.glb', turn: 0, paint: '', power: 420, weight: 1500, grip: 1, drive: 'rear', assist: .7, nitro: 3, driver: 'none', brain: 'race', skill: .8, road: '', tough: 1, lights: false },
+  player: { kind: 'player', model: 'lib/man.glb', view: 'third', speed: 5.5, jump: 1.3, gun: false, health: 100 },
+  person: { kind: 'person', model: 'lib/thug.glb', mind: 'wander', speed: 3, health: 50, damage: 10 },
+  road: { kind: 'road', points: [[-30, 0, 0], [0, 0, 0], [30, 0, 0]], width: 11, loop: false, surface: 'asphalt', lines: true, curbs: true, walls: 'none', bank: 0 },
+  terrain: { kind: 'terrain', size: [240, 0, 240], res: 97, hills: 8, seed: 1, color: '#5d7a3c', rock: '#7b756a', top: '#d9dde0', heights: '' },
+  water: { kind: 'water', size: [40, 1, 40], color: '#1d5c70', physics: 'none' },
+  light: { kind: 'light', color: '#ffd9a0', power: 30, reach: 20, spot: false },
+  zone: { kind: 'zone', size: [4, 3, 4] },
+  effect: { kind: 'effect', effect: 'fire', amount: 1 },
+};
+export const KIND_LABEL = { box: 'Box', ball: 'Ball', cylinder: 'Cylinder', cone: 'Cone', ramp: 'Ramp', loop: 'Loop', sign: 'Sign', model: 'Model', car: 'Car', player: 'Player', person: 'Person', road: 'Road', terrain: 'Hills', water: 'Water', light: 'Light', zone: 'Trigger zone', effect: 'Effect' };
+
+const r = (when, ...doing) => ({ when, do: doing });
+const coinRule = (n, s = 'coin') => r({ type: 'touch', who: 'player' }, { type: 'add', name: 'score', amount: n }, { type: 'sound', name: s }, { type: 'remove', target: 'me' });
+const lib = (id, label, group, o) => ({ id, label, group, o: { ...o, name: o.name || label } });
+const prop = (id, label, group, file, x) => lib(id, label, group, { kind: 'model', model: `lib/${file}.glb`, ...x });
+export const LIBRARY = [
+  lib('box', 'Box', 'Shapes', { kind: 'box' }), lib('ball', 'Ball', 'Shapes', { kind: 'ball', color: '#d1452f', finish: 'gloss', weight: 5 }),
+  lib('cylinder', 'Cylinder', 'Shapes', { kind: 'cylinder' }), lib('cone', 'Cone', 'Shapes', { kind: 'cone' }),
+  lib('wall', 'Wall', 'Shapes', { kind: 'box', size: [8, 3, .4], texture: 'brick', color: '#a8614a' }),
+  lib('platform', 'Platform', 'Shapes', { kind: 'box', size: [4, .4, 4], texture: 'metal', color: '#8d9794', finish: 'metal' }),
+  lib('water', 'Water', 'Shapes', { kind: 'water' }), lib('sign', 'Sign', 'Shapes', { kind: 'sign' }),
+
+  lib('road', 'Road', 'Track', { kind: 'road' }),
+  lib('oval', 'Oval track', 'Track', { kind: 'road', loop: true, width: 13, walls: 'concrete', bank: 10, points: [[-50, 0, 34], [0, 0, 36], [50, 0, 34], [78, 0, 0], [50, 0, -34], [0, 0, -36], [-50, 0, -34], [-78, 0, 0]] }),
+  lib('ramp', 'Jump ramp', 'Track', { kind: 'ramp' }), lib('bigramp', 'Big ramp', 'Track', { kind: 'ramp', size: [18, 6, 8], texture: 'metal', color: '#97a19d' }),
+  lib('loop', 'Loop', 'Track', { kind: 'loop' }),
+  lib('boost', 'Boost pad', 'Track', { kind: 'box', size: [4, .08, 4], color: '#19c2b0', finish: 'glow', texture: 'stripes', physics: 'none', abilities: [{ type: 'boost', power: 14 }] }),
+  prop('barrier', 'Concrete barrier', 'Track', 'barrier'), prop('trafficcone', 'Traffic cone', 'Track', 'cone', { physics: 'moves', weight: 4 }),
+  prop('tires', 'Tire stack', 'Track', 'tires', { physics: 'moves', weight: 60, bounce: .4 }), prop('grandstand', 'Grandstand', 'Track', 'grandstand'), prop('startree', 'Starting tree', 'Track', 'startree'),
+
+  lib('muscle', 'Muscle car', 'Cars', { kind: 'car', model: 'lib/muscle.glb', power: 450, weight: 1650 }), lib('sports', 'Sports car', 'Cars', { kind: 'car', model: 'lib/sports.glb', power: 520, weight: 1380, grip: 1.15 }),
+  lib('hotrod', 'Hot rod', 'Cars', { kind: 'car', model: 'lib/hotrod.glb', power: 480, weight: 1150 }), lib('truck', 'Pickup truck', 'Cars', { kind: 'car', model: 'lib/truck.glb', power: 400, weight: 2300, drive: 'all', tough: 1.6 }),
+  lib('police', 'Police car', 'Cars', { kind: 'car', model: 'lib/police.glb', power: 430, weight: 1850, tough: 1.3 }), lib('van', 'Van', 'Cars', { kind: 'car', model: 'lib/van.glb', power: 260, weight: 2200, tough: 1.4 }),
+  lib('drag', 'Drag car', 'Cars', { kind: 'car', model: 'lib/drag.glb', power: 1400, weight: 1250, grip: 2, assist: .9 }),
+
+  lib('player', 'Player', 'People', { kind: 'player' }), lib('person', 'Person', 'People', { kind: 'person', model: 'lib/woman.glb', health: 50 }),
+  lib('enemy', 'Enemy', 'People', { kind: 'person', model: 'lib/thug.glb', mind: 'chase', speed: 3.8 }), lib('shooter', 'Shooter', 'People', { kind: 'person', model: 'lib/thug.glb', mind: 'shoot', speed: 2.5, damage: 6 }),
+
+  prop('tree', 'Oak tree', 'Scenery', 'tree', { scale: 1.6 }), prop('pine', 'Pine tree', 'Scenery', 'pine', { scale: 1.3 }), prop('palm', 'Palm tree', 'Scenery', 'palm'), prop('bush', 'Bush', 'Scenery', 'bush', { physics: 'none', scale: .13 }), prop('rock', 'Rock', 'Scenery', 'rock'),
+  prop('house', 'House', 'Scenery', 'house'), prop('shop', 'Shop', 'Scenery', 'shop'), prop('tower', 'Apartments', 'Scenery', 'tower'), prop('garage', 'Garage', 'Scenery', 'garage'), prop('gaspump', 'Gas pump', 'Scenery', 'gaspump'),
+  prop('streetlight', 'Street light', 'Scenery', 'streetlight'), lib('terrain', 'Hills', 'Scenery', { kind: 'terrain' }),
+
+  lib('crate', 'Breakable crate', 'Action', { kind: 'model', model: 'lib/crate.glb', physics: 'moves', weight: 25, abilities: [{ type: 'breaks', force: 4 }] }),
+  lib('drum', 'Explosive barrel', 'Action', { kind: 'model', model: 'lib/drum.glb', physics: 'moves', weight: 40, abilities: [{ type: 'breaks', force: 6, explode: true }] }),
+  lib('coin', 'Coin', 'Action', { kind: 'cylinder', size: [.9, .12, .9], rot: [90, 0, 0], color: '#f2b51d', finish: 'metal', physics: 'none', abilities: [{ type: 'spin', speed: 120, axis: 'up' }], rules: [coinRule(1)] }),
+  lib('medkit', 'Health pack', 'Action', { kind: 'box', size: [.7, .45, .7], color: '#d8352a', finish: 'gloss', physics: 'none', abilities: [{ type: 'bob', height: .2, speed: 1 }, { type: 'spin', speed: 60, axis: 'up' }], rules: [r({ type: 'touch', who: 'player' }, { type: 'heal', target: 'player', amount: 40 }, { type: 'sound', name: 'powerup' }, { type: 'remove', target: 'me' })] }),
+  lib('bouncepad', 'Bounce pad', 'Action', { kind: 'cylinder', size: [2.4, .2, 2.4], color: '#e2387a', finish: 'glow', physics: 'none', abilities: [{ type: 'bounce', power: 11 }] }),
+  lib('mover', 'Moving platform', 'Action', { kind: 'box', size: [4, .4, 4], color: '#3f7fb5', texture: 'metal', finish: 'metal', abilities: [{ type: 'patrol', x: 8, y: 0, z: 0, seconds: 4 }] }),
+  lib('zone', 'Trigger zone', 'Action', { kind: 'zone', rules: [r({ type: 'touch', who: 'player' }, { type: 'say', text: 'You found the zone' })] }),
+  lib('finish', 'Finish zone', 'Action', { kind: 'zone', size: [6, 4, 6], rules: [r({ type: 'touch', who: 'player' }, { type: 'win', text: 'You made it!' })] }),
+  lib('checkpoint', 'Checkpoint', 'Action', { kind: 'zone', size: [6, 4, 6], rules: [r({ type: 'touch', who: 'player' }, { type: 'checkpoint' }, { type: 'say', text: 'Checkpoint' }, { type: 'sound', name: 'beep' })] }),
+  lib('lava', 'Hurt zone', 'Action', { kind: 'box', size: [6, .1, 6], color: '#ff5a1f', finish: 'glow', texture: 'rock', physics: 'none', rules: [r({ type: 'inside', who: 'player', seconds: .5 }, { type: 'hurt', target: 'player', amount: 15 })] }),
+
+  lib('light', 'Lamp', 'Lights and effects', { kind: 'light' }), lib('spot', 'Spotlight', 'Lights and effects', { kind: 'light', spot: true, power: 120, reach: 40, color: '#ffffff' }),
+  lib('fire', 'Fire', 'Lights and effects', { kind: 'effect', effect: 'fire' }), lib('smoke', 'Smoke', 'Lights and effects', { kind: 'effect', effect: 'smoke' }),
+  lib('sparks', 'Sparks', 'Lights and effects', { kind: 'effect', effect: 'sparks' }), lib('confetti', 'Confetti', 'Lights and effects', { kind: 'effect', effect: 'confetti' }),
+];
+
+// Field kinds the editor knows how to show: num, text, pick, yes, thing, scene, key, color
+const num = (key, label, min, max, step, def, unit = '') => ({ key, label, type: 'num', min, max, step, def, unit });
+const pick = (key, label, options, def) => ({ key, label, type: 'pick', options, def });
+const WHO = { player: 'the player', car: 'any car', person: 'any person', anything: 'anything' };
+
+export const EVENTS = {
+  start: { label: 'the game starts', f: [] },
+  touch: { label: 'touched by', f: [pick('who', '', WHO, 'player')] },
+  inside: { label: 'something stays inside', f: [pick('who', '', WHO, 'player'), num('seconds', 'every', .1, 60, .1, .5, 'seconds')] },
+  leave: { label: 'left by', f: [pick('who', '', WHO, 'player')] },
+  crash: { label: 'hit harder than', f: [num('force', '', 1, 40, 1, 6, 'm/s')] },
+  key: { label: 'a key is pressed', f: [{ key: 'key', label: '', type: 'key', def: 'e' }] },
+  near: { label: 'the player is closer than', f: [num('distance', '', 1, 200, 1, 5, 'metres')] },
+  every: { label: 'time passes, every', f: [num('seconds', '', .1, 600, .1, 2, 'seconds')] },
+  reaches: { label: 'a number reaches', f: [{ key: 'name', label: '', type: 'var', def: 'score' }, num('amount', '', -9999, 9999, 1, 10)] },
+  signal: { label: 'a signal arrives', f: [{ key: 'name', label: '', type: 'signal', def: 'go' }] },
+  broken: { label: 'this is broken or defeated', f: [] },
+};
+const TARGET = { key: 'target', label: '', type: 'thing', def: 'me' };
+export const ACTIONS = {
+  say: { label: 'Show a message', f: [{ key: 'text', label: '', type: 'text', def: 'Hello!' }, num('seconds', 'for', 1, 30, 1, 3, 'seconds')] },
+  sound: { label: 'Play a sound', f: [{ key: 'name', label: '', type: 'sound', def: 'pickup' }] },
+  add: { label: 'Add to a number', f: [{ key: 'name', label: '', type: 'var', def: 'score' }, num('amount', 'by', -9999, 9999, 1, 1)] },
+  set: { label: 'Set a number', f: [{ key: 'name', label: '', type: 'var', def: 'score' }, num('amount', 'to', -9999, 9999, 1, 0)] },
+  remove: { label: 'Remove', f: [TARGET] },
+  explode: { label: 'Blow up', f: [TARGET, num('power', 'power', 1, 60, 1, 15)] },
+  push: { label: 'Push', f: [{ ...TARGET, def: 'other' }, num('x', 'x', -100, 100, 1, 0), num('y', 'up', -100, 100, 1, 8), num('z', 'z', -100, 100, 1, 0)] },
+  moveto: { label: 'Send to', f: [{ ...TARGET, def: 'player' }, { key: 'place', label: 'to where', type: 'thing', def: 'me' }] },
+  slide: { label: 'Slide by', f: [TARGET, num('x', 'x', -500, 500, .5, 0), num('y', 'up', -500, 500, .5, 3), num('z', 'z', -500, 500, .5, 0), num('seconds', 'over', 0, 60, .1, 1, 'seconds')] },
+  copy: { label: 'Make a copy of', f: [{ ...TARGET, def: '' }, { key: 'place', label: 'at', type: 'thing', def: 'me' }] },
+  hurt: { label: 'Hurt', f: [{ ...TARGET, def: 'player' }, num('amount', 'by', 1, 1000, 1, 10)] },
+  heal: { label: 'Heal', f: [{ ...TARGET, def: 'player' }, num('amount', 'by', 1, 1000, 1, 25)] },
+  color: { label: 'Change color of', f: [TARGET, { key: 'color', label: 'to', type: 'color', def: '#d1452f' }] },
+  show: { label: 'Show', f: [TARGET] },
+  hide: { label: 'Hide', f: [TARGET] },
+  signal: { label: 'Send a signal', f: [{ key: 'name', label: '', type: 'signal', def: 'go' }] },
+  wait: { label: 'Wait', f: [num('seconds', '', .1, 600, .1, 1, 'seconds')] },
+  checkpoint: { label: 'Save the player\'s place', f: [] },
+  respawn: { label: 'Put the player back', f: [] },
+  scene: { label: 'Go to scene', f: [{ key: 'name', label: '', type: 'scene', def: '' }] },
+  win: { label: 'Win the game', f: [{ key: 'text', label: '', type: 'text', def: 'You win!' }] },
+  lose: { label: 'Lose the game', f: [{ key: 'text', label: '', type: 'text', def: 'Game over' }] },
+};
+export const ABILITIES = {
+  spin: { label: 'Spins', f: [num('speed', 'Speed', -720, 720, 5, 90, '°/s'), pick('axis', 'Around', { up: 'Up', side: 'Side', front: 'Front' }, 'up')] },
+  bob: { label: 'Floats up and down', f: [num('height', 'Height', .05, 20, .05, .3, 'm'), num('speed', 'Speed', .1, 10, .1, 1)] },
+  patrol: { label: 'Moves back and forth', f: [num('x', 'Along x', -200, 200, .5, 6, 'm'), num('y', 'Up', -200, 200, .5, 0, 'm'), num('z', 'Along z', -200, 200, .5, 0, 'm'), num('seconds', 'One way takes', .2, 120, .1, 3, 's')] },
+  chase: { label: 'Follows the player', f: [num('speed', 'Speed', .5, 60, .5, 4, 'm/s'), num('range', 'Notices within', 1, 500, 1, 30, 'm')] },
+  breaks: { label: 'Breaks when hit', f: [num('force', 'Hit needed', 1, 60, 1, 6, 'm/s'), { key: 'explode', label: 'Explodes', type: 'yes', def: false }] },
+  boost: { label: 'Boosts cars', f: [num('power', 'Push', 1, 60, 1, 14, 'm/s')] },
+  bounce: { label: 'Bounces things up', f: [num('power', 'Push', 1, 60, 1, 11, 'm/s')] },
+  health: { label: 'Has health', f: [num('amount', 'Health', 1, 10000, 5, 50)] },
+};
+
+export const defaultsOf = (def, base = {}) => { const o = { ...base }; for (const f of def.f) if (o[f.key] === undefined) o[f.key] = f.def; return o; };
+export function make(partial) { // fills in everything an object needs
+  const kind = DEFAULTS[partial.kind] ? partial.kind : 'box';
+  const o = { id: uid(), name: KIND_LABEL[kind], pos: [0, 0, 0], rot: [0, 0, 0], ...clone(DEFAULTS[kind]), ...clone(partial), kind };
+  o.abilities ||= []; o.rules ||= []; o.script ||= '';
+  for (const a of o.abilities) if (ABILITIES[a.type]) Object.assign(a, defaultsOf(ABILITIES[a.type], a));
+  for (const q of o.rules) { q.when ||= { type: 'start' }; if (EVENTS[q.when.type]) q.when = defaultsOf(EVENTS[q.when.type], q.when); q.do = (q.do || []).map(a => ACTIONS[a.type] ? defaultsOf(ACTIONS[a.type], a) : a); }
+  return o;
+}
+export const newWorld = () => ({ time: 'day', ground: 'grass', haze: .25, gravity: 9.8, mode: 'free', laps: 3, goal: 10, limit: 120, road: '', countdown: true, intro: '', music: '' });
+export const newScene = (name = 'Scene 1') => ({ id: uid(), name, world: newWorld(), objects: [] });
+export const newProject = name => ({ format: FORMAT, name, scenes: [newScene()], start: 0, numbers: { score: 0 }, hud: { score: false, health: false, map: true }, view: 'chase' });
+export function tidyProject(p) { // makes an older or hand-written file safe to open
+  p.format = FORMAT; p.name = String(p.name || 'My game').slice(0, 60);
+  p.scenes = (Array.isArray(p.scenes) && p.scenes.length ? p.scenes : [newScene()]).map((s, i) => ({ id: s.id || uid(), name: s.name || `Scene ${i + 1}`, world: { ...newWorld(), ...s.world }, objects: (s.objects || []).filter(o => o && DEFAULTS[o.kind]).map(make) }));
+  for (const s of p.scenes) { const seen = new Set(); for (const o of s.objects) { if (seen.has(o.id)) o.id = uid(); seen.add(o.id); } }
+  p.start = Math.min(Math.max(0, p.start | 0), p.scenes.length - 1);
+  p.numbers = { score: 0, ...p.numbers }; p.hud = { score: false, health: false, map: true, ...p.hud };
+  return p;
+}
+export const modelsIn = p => [...new Set(p.scenes.flatMap(s => s.objects.map(o => o.model)).filter(Boolean))];
+export const freeName = (list, n) => { const base = n.replace(/ \d+$/, ''); if (!list.some(o => o.name === n)) return n; for (let i = 2; ; i++) if (!list.some(o => o.name === `${base} ${i}`)) return `${base} ${i}`; };
+
+// Terrain heights travel as text: whole centimetres, two bytes each.
+export function packHeights(h) { const b = new Uint8Array(new Int16Array(Array.from(h, x => Math.round(Math.max(-320, Math.min(320, x)) * 100))).buffer); let s = ''; for (let i = 0; i < b.length; i += 4096) s += String.fromCharCode(...b.subarray(i, i + 4096)); return btoa(s); }
+export function unpackHeights(t, n) { const s = atob(t), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i); const v = new Int16Array(b.buffer, 0, b.length >> 1); return v.length === n ? Float32Array.from(v, x => x / 100) : null; }

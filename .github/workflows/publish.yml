@@ -1,0 +1,78 @@
+name: Test and publish
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: publish
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: node tools/build.mjs
+      - run: go vet -unsafeptr=false .
+      - name: Test, including a real self-update
+        run: go test -timeout 20m .
+      - name: The version matches
+        shell: bash
+        run: |
+          V=$(sed -n 's/^var version = "\(.*\)"/\1/p' version.go)
+          test "$(./CrateEngine.exe --version | tr -d '\r\n')" = "$V"
+      - name: Open the app and play the games
+        run: python tools/wintest.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots
+          retention-days: 5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: CrateEngine.exe
+          retention-days: 5
+  publish:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+      - name: Post a release if the version is new
+        run: |
+          V=$(sed -n 's/^var version = "\(.*\)"/\1/p' version.go)
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [ "$(gh release view "v$V" --json isDraft --jq .isDraft 2>/dev/null)" = "false" ]; then
+            echo "$V is already out, nothing to post"; exit 0
+          fi
+          awk -v v="## $V" '$0==v{p=1;next} /^## /{p=0} p' NOTES.md | sed '/./,$!d' > notes.txt
+          test -s notes.txt
+          mkdir -p "zip/Crate Engine"
+          cp CrateEngine.exe "READ ME.txt" "GUIDE FOR CLAUDE.md" THIRD-PARTY.txt "zip/Crate Engine/"
+          (cd zip && zip -qr9 ../Crate-Engine.zip "Crate Engine")
+          jq -n --arg v "$V" --arg h "$(sha256sum CrateEngine.exe | cut -d' ' -f1)" --argjson s "$(stat -c %s CrateEngine.exe)" --rawfile n notes.txt \
+            '{version:$v,sha256:$h,size:$s,notes:($n|rtrimstr("\n"))}' > latest.json
+          cat latest.json
+          gh release delete "v$V" --yes 2>/dev/null || true
+          # goes public only once every file is up
+          gh release create "v$V" --draft --target "$GITHUB_SHA" --title "Crate Engine $V" --notes-file notes.txt CrateEngine.exe Crate-Engine.zip latest.json
+          gh release edit "v$V" --draft=false --latest
