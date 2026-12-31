@@ -250,7 +250,10 @@ function waterMat(o) {
 }
 export const moveWater = dt => { for (const n of waters) { n.offset.x += dt * .02; n.offset.y += dt * .035; } };
 export function relax(rig) { const b = n => rig.getObjectByName(n); for (const [s, k] of [['l', -1], ['r', 1]]) { const u = b('upperarm_' + s), l = b('lowerarm_' + s); if (u) u.rotation.set(k * .55, 0, 0); if (l) l.rotation.set(0, 0, .1); } }
-export function dispose(g) { g.traverse(m => { if (m.isMesh || m.isLineSegments) { if (!m.isSkinnedMesh && m.geometry && !m.geometry.userData.keep) { let shared = false; let p = m; while (p) { if (p.userData.rig || p.userData.car) shared = true; p = p.parent; } if (!shared) m.geometry.dispose(); } } if (m.isLight) m.dispose?.(); }); }
+export function dispose(g) { // lets go of everything that only this object used
+  const shared = !!(g.userData.rig || g.userData.car);
+  g.traverse(m => { if (m.isSkinnedMesh) m.skeleton.dispose(); if ((m.isMesh || m.isLineSegments) && !shared) { m.geometry.dispose(); for (const k of [].concat(m.material)) { if (k.map?.isCanvasTexture) k.map.dispose(); k.dispose(); } } if (m.isLight) m.dispose?.(); });
+}
 
 // ---------- sky, sun and ground ----------
 const SKY = {

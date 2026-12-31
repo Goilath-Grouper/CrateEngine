@@ -46,6 +46,7 @@ def game(k):
     e, t = tool('test_game', seconds=6, keys=['w']); assert not e and 'No errors.' in t, t[:300]
 def finished(): # with the editor still open, as when someone presses Make the .exe
     call('project/save', {'id': 'Try race', 'project': call('project?id=Try%20race')}); t = time.time(); r = call('export', {'id': 'Try race'}, 200); g = r['path']; print('  made', g, r['size'], 'bytes in', round(time.time() - t, 1), 'seconds'); t = time.time(); v = subprocess.run([g, '--version'], capture_output=True, text=True, timeout=200).stdout.strip(); print('  first start took', round(time.time() - t, 1), v)
+    d = os.path.join(home, 'Crate Engine games', 'Try race'); os.makedirs(d, exist_ok=True); open(os.path.join(d, 'save.json'), 'w').write('{"pref":{"quality":"low"}}') # there's no graphics card here
     p = subprocess.Popen([g], env=env); time.sleep(20); shot('3-game-start'); keys(p.pid, '{ENTER}'); time.sleep(25); shot('4-game-playing'); assert p.poll() is None, 'it closed by itself'; p.kill()
 def script(): # the same from a command line
     t = time.time(); f = open('export.txt', 'w'); p = subprocess.Popen([exe, '--export', 'Try race'], env={**env, 'CRATE_TRACE': '1'}, stdout=f, stderr=f); 
