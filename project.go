@@ -265,7 +265,13 @@ func saveThumb(id, data string) error {
 // ---- a finished .exe: this program with the game added at the end ----
 const gameMark = "CRATEGAME1"
 
+func trace(s string) {
+	if os.Getenv("CRATE_TRACE") != "" {
+		fmt.Fprintln(os.Stderr, time.Now().Format("15:04:05.0"), s)
+	}
+}
 func exportGame(id string) (string, error) {
+	trace("start")
 	self, err := selfPath()
 	if err != nil {
 		return "", err
@@ -274,10 +280,12 @@ func exportGame(id string) (string, error) {
 	if err != nil {
 		return "", errors.New("couldn't read the engine's own file")
 	}
+	trace("read the engine")
 	var z bytes.Buffer
 	if err := packProject(&z, id, "cover.jpg"); err != nil {
 		return "", err
 	}
+	trace("packed the game")
 	dir := filepath.Join(homeDir, "Finished games")
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return "", err
@@ -290,6 +298,7 @@ func exportGame(id string) (string, error) {
 		return "", fmt.Errorf("Windows wouldn't let me write %s. If the game is running, close it first", filepath.Base(out))
 	}
 	os.Chmod(out, 0755)
+	trace("written")
 	return out, nil
 }
 
