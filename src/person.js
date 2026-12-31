@@ -1,6 +1,10 @@
 // Walking people: the player on foot, and everyone else.
 import * as THREE from 'three';
 const V = THREE.Vector3, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
+export function pistol() {
+  const g = new THREE.Group(), steel = new THREE.MeshStandardMaterial({ color: '#2b2f33', metalness: .85, roughness: .32 }), black = new THREE.MeshStandardMaterial({ color: '#141516', roughness: .75 }), box = (x, y, z, px, py, m, r = 0) => { const q = new THREE.Mesh(new THREE.BoxGeometry(x, y, z), m); q.position.set(px, py, 0); q.rotation.z = r; q.castShadow = true; g.add(q); return q; };
+  box(.215, .034, .029, .095, .062, steel); box(.19, .02, .025, .085, .036, black); box(.05, .115, .028, .005, -.012, black, -.24); box(.006, .034, .01, .062, .012, steel, .2); box(.058, .006, .01, .066, -.006, black); box(.008, .01, .005, .19, .084, black); box(.01, .01, .018, .0, .084, black); const c = new THREE.Mesh(new THREE.CylinderGeometry(.0075, .0075, .02, 14).rotateZ(Math.PI / 2), black); c.position.set(.206, .064, 0); g.add(c); return g;
+}
 export class Person {
   constructor(game, thing, rig, clips) {
     const o = thing.def, R = game.R; this.game = game; this.t = thing; this.o = o; thing.person = this; this.rig = rig; this.isPlayer = o.kind === 'player';
@@ -12,7 +16,7 @@ export class Person {
     const b = n => rig.getObjectByName(n); this.b = {}; for (const n of ['pelvis', 'spine_02', 'head', 'thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r', 'hand_r']) this.b[n] = b(n); this.own = !!(this.b.thigh_l && this.b.upperarm_l); if (this.own) { this.b.upperarm_l.rotation.order = this.b.upperarm_r.rotation.order = 'ZYX'; this.hip = this.b.pelvis?.position.y || 0; }
     if (o.gun || o.mind === 'shoot') this.giveGun();
   }
-  giveGun() { if (this.gun) return; const g = this.gun = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: '#24272a', metalness: .7, roughness: .4 }), a = new THREE.Mesh(new THREE.BoxGeometry(.24, .045, .032), m), b = new THREE.Mesh(new THREE.BoxGeometry(.05, .11, .03), m); a.position.set(.1, .05, 0); b.position.set(0, 0, 0); b.rotation.z = -.2; g.add(a, b); a.castShadow = true; if (this.b.hand_r) { this.b.hand_r.add(g); g.position.set(.07, -.03, .02); } }
+  giveGun() { if (this.gun) return; this.gun = pistol(); const g = this.gun; if (this.b.hand_r) { this.b.hand_r.add(g); g.position.set(.07, -.03, .02); } }
   step(dt) {
     const { body, game, col, ctl } = this; if (this.seat) return; if (this.cool > 0) this.cool -= dt;
     if (this.down > 0) { this.down -= dt; const t = body.translation(); this.p.set(t.x, t.y - this.r, t.z); if (this.down <= 0 && this.t.health > 0) this.getUp(); return; }
@@ -49,6 +53,7 @@ export class Person {
     if (this.down) { const f = Math.sin(this.idle * 9) * .3; set('upperarm_l', -.1, 0, 1 + f); set('upperarm_r', .1, 0, .7 - f); set('thigh_l', 0, 0, .5 + f); set('thigh_r', 0, 0, -.2 - f); set('calf_l', 0, 0, -.7); set('calf_r', 0, 0, -.4); return; }
     set('thigh_l', 0, 0, lerp(s * A + run * .12, .75, j)); set('thigh_r', 0, 0, lerp(-s * A + run * .12, .1, j)); set('calf_l', 0, 0, lerp(-(Math.max(0, c) * lerp(.9, 1.7, run) + .06) * k - .02, -1.1, j)); set('calf_r', 0, 0, lerp(-(Math.max(0, -c) * lerp(.9, 1.7, run) + .06) * k - .02, -.7, j)); set('foot_l', 0, 0, Math.max(0, -s) * -.25 * k); set('foot_r', 0, 0, Math.max(0, s) * -.25 * k);
     const br = Math.sin(this.idle * 1.8) * .02, el = lerp(.05, .95, run * k), a = this.aim, pun = Math.sin(this.punch / .35 * Math.PI) * 1.3; set('upperarm_l', lerp(-.55, -.25, j) - br, 0, lerp(-s * A * .75, .3, j) + a * .3); set('upperarm_r', lerp(lerp(.55, .3, j) + br, .72, a), 0, lerp(lerp(s * A * .75, -.2, j) + pun, 1.12 + this.pitch, a)); set('lowerarm_l', 0, 0, el + a * .25); set('lowerarm_r', 0, 0, lerp(el, .42, a));
+    if (this.gun && b.upperarm_r) { const q = b.upperarm_r.quaternion.clone().multiply(b.lowerarm_r.quaternion).invert().multiply(new THREE.Quaternion().setFromAxisAngle(new V(0, 0, 1), this.pitch)); this.gun.quaternion.identity().slerp(q, a); }
     set('spine_02', 0, s * .08 * k, -run * .16 * k + br); set('head', 0, 0, run * .08 * k); if (b.pelvis) b.pelvis.position.y = this.hip + Math.abs(c) * .035 * k - .02 * k;
   }
 }

@@ -49,7 +49,7 @@ func remoteRoutes(m *http.ServeMux) {
 		case v := <-c:
 			w.Header().Set("Content-Type", "application/json")
 			w.Write(v)
-		case <-time.After(60 * time.Second):
+		case <-time.After(140 * time.Second):
 			reply(w, nil, errors.New("Crate Engine didn't answer. Is a game playing or a window open in it?"))
 		}
 	})

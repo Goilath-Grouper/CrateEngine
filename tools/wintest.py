@@ -20,7 +20,7 @@ time.sleep(6); shot('1-home'); s = status(); print('windows open:', s['windows']
 procs = subprocess.run(['tasklist'], capture_output=True, text=True).stdout; own = 'msedgewebview2' in procs; print('own window (WebView2):', own)
 m = subprocess.Popen([exe, '--mcp'], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8'); q = queue.Queue(); threading.Thread(target=lambda: [q.put(l) for l in m.stdout], daemon=True).start(); n = 0
 def tool(tool_, **a):
-    global n; n += 1; m.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': n, 'method': 'tools/call', 'params': {'name': tool_, 'arguments': a}}) + '\n'); m.stdin.flush(); r = json.loads(q.get(timeout=150))['result']; t = r['content'][0]['text']; print('---', tool_, a.get('name', ''), '\n', t[:900]); return r['isError'], t
+    global n; n += 1; m.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': n, 'method': 'tools/call', 'params': {'name': tool_, 'arguments': a}}) + '\n'); m.stdin.flush(); r = json.loads(q.get(timeout=180))['result']; t = r['content'][0]['text']; print('---', tool_, a.get('name', ''), '\n', t[:900]); return r['isError'], t
 bad = []
 for k in ['race', 'drag', 'stunt', 'derby', 'getaway', 'coins', 'shootout']:
     e, t = tool('new_game', name='Try ' + k, start_from=k); time.sleep(4)
