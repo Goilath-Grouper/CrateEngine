@@ -12,10 +12,11 @@ export const TEXTURES = { plain: 'Plain', grid: 'Grid', asphalt: 'Asphalt', conc
 export const GROUNDS = { grass: 'Grass', asphalt: 'Asphalt', concrete: 'Concrete', dirt: 'Dirt', sand: 'Sand', snow: 'Snow', grid: 'Grid', none: 'No ground' };
 export const TIMES = { morning: 'Morning', day: 'Day', sunset: 'Sunset', night: 'Night', overcast: 'Overcast' };
 export const SURFACES = { normal: 'Normal', dirt: 'Loose dirt', ice: 'Ice', sticky: 'Extra grip' };
-export const PHYSICS = { fixed: 'Stays put', moves: 'Can be knocked around', none: 'Nothing can touch it' };
+export const PHYSICS = { fixed: 'Stays put', moves: 'Can be knocked around', falls: 'Stands until a car hits it', none: 'Nothing can touch it' };
+export const CRASHES = { full: 'Dents, smoke and lost wheels', light: 'Dents and smoke', none: 'No damage' };
 export const BRAINS = { race: 'Race along a road', ram: 'Chase and ram the player', cruise: 'Drive slowly along a road' };
 export const MINDS = { stand: 'Stands still', wander: 'Wanders around', chase: 'Chases the player', shoot: 'Shoots at the player', flee: 'Runs from the player' };
-export const SOUNDS = { pickup: 'Pickup', coin: 'Coin', jump: 'Jump', boing: 'Boing', crash: 'Crash', explosion: 'Explosion', hit: 'Hit', shoot: 'Shot', win: 'Win', lose: 'Lose', click: 'Click', beep: 'Beep', horn: 'Car horn', whoosh: 'Whoosh', powerup: 'Power up', door: 'Door', cash: 'Cash register', crowd: 'Crowd cheer', thunder: 'Thunder', wrench: 'Air wrench', shift: 'Gear shift' };
+export const SOUNDS = { pickup: 'Pickup', coin: 'Coin', jump: 'Jump', boing: 'Boing', crash: 'Crash', splash: 'Splash', explosion: 'Explosion', hit: 'Hit', shoot: 'Shot', win: 'Win', lose: 'Lose', click: 'Click', beep: 'Beep', horn: 'Car horn', whoosh: 'Whoosh', powerup: 'Power up', door: 'Door', cash: 'Cash register', crowd: 'Crowd cheer', thunder: 'Thunder', wrench: 'Air wrench', shift: 'Gear shift' };
 export const WEATHERS = { clear: 'Clear', rain: 'Rain', storm: 'Thunderstorm', snow: 'Snow', fog: 'Fog', changes: 'Changes as you play' };
 export const LOOKS = { none: 'None', clear: 'Clear', vivid: 'Vivid', movie: 'Movie', golden: 'Golden hour', steel: 'Cold steel', neon: 'Neon night', street: 'Street racer', bleached: 'Bleached', film: 'Old film', tape: 'Camcorder', bw: 'Black and white', noir: 'Noir' };
 export const DISTANCES = { eighth: 'An eighth of a mile', thousand: '1000 feet', quarter: 'A quarter mile', half: 'Half a mile' };
@@ -34,7 +35,7 @@ export const DEFAULTS = {
   model: { kind: 'model', model: '', scale: 1, turn: 0, physics: 'fixed', weight: 0, bounce: .1, slip: .7 },
   car: { kind: 'car', model: 'lib/muscle.glb', turn: 0, paint: '', power: 420, weight: 1500, grip: 1, drive: 'rear', assist: .7, nitro: 3, driver: 'none', gears: '', brain: 'race', skill: .8, road: '', tough: 1, lights: false },
   startree: { kind: 'startree', physics: 'fixed' },
-  trafficlight: { kind: 'trafficlight', physics: 'fixed' },
+  trafficlight: { kind: 'trafficlight', physics: 'falls', weight: 130 },
   player: { kind: 'player', model: 'lib/man.glb', view: 'third', speed: 5.5, jump: 1.3, gun: false, health: 100 },
   person: { kind: 'person', model: 'lib/thug.glb', mind: 'wander', speed: 3, health: 50, damage: 10 },
   road: { kind: 'road', points: [[-30, 0, 0], [0, 0, 0], [30, 0, 0]], width: 11, loop: false, surface: 'asphalt', lines: true, curbs: true, walls: 'none', bank: 0 },
@@ -63,7 +64,7 @@ export const LIBRARY = [
   lib('loop', 'Loop', 'Track', { kind: 'loop' }),
   lib('boost', 'Boost pad', 'Track', { kind: 'box', size: [4, .08, 4], color: '#19c2b0', finish: 'glow', texture: 'stripes', physics: 'none', abilities: [{ type: 'boost', power: 14 }] }),
   prop('barrier', 'Concrete barrier', 'Track', 'barrier'), prop('trafficcone', 'Traffic cone', 'Track', 'cone', { physics: 'moves', weight: 4 }),
-  prop('tires', 'Tire stack', 'Track', 'tires', { physics: 'moves', weight: 60, bounce: .4 }), prop('grandstand', 'Grandstand', 'Track', 'grandstand'), lib('startree', 'Starting tree', 'Track', { kind: 'startree' }), prop('waterbarrier', 'Plastic barrier', 'Track', 'waterbarrier', { physics: 'moves', weight: 35 }), prop('floodlight', 'Floodlight', 'Track', 'floodlight'),
+  prop('tires', 'Tire stack', 'Track', 'tires', { physics: 'moves', weight: 60, bounce: .4 }), prop('grandstand', 'Grandstand', 'Track', 'grandstand'), lib('startree', 'Starting tree', 'Track', { kind: 'startree' }), prop('waterbarrier', 'Plastic barrier', 'Track', 'waterbarrier', { physics: 'moves', weight: 35 }), prop('floodlight', 'Floodlight', 'Track', 'floodlight', { physics: 'falls', weight: 320 }),
 
   lib('muscle', 'Muscle car', 'Cars', { kind: 'car', model: 'lib/muscle.glb', power: 450, weight: 1650 }), lib('sports', 'Sports car', 'Cars', { kind: 'car', model: 'lib/sports.glb', power: 520, weight: 1380, grip: 1.15 }),
   lib('hotrod', 'Hot rod', 'Cars', { kind: 'car', model: 'lib/hotrod.glb', power: 480, weight: 1150 }), lib('truck', 'Pickup truck', 'Cars', { kind: 'car', model: 'lib/truck.glb', power: 400, weight: 2300, drive: 'all', tough: 1.6 }),
@@ -80,7 +81,7 @@ export const LIBRARY = [
 
   prop('tree', 'Oak tree', 'Scenery', 'tree', { scale: 1.6 }), prop('pine', 'Pine tree', 'Scenery', 'pine', { scale: 1.3 }), prop('palm', 'Palm tree', 'Scenery', 'palm'), prop('bush', 'Bush', 'Scenery', 'bush', { physics: 'none', scale: .13 }), prop('rock', 'Rock', 'Scenery', 'rock'),
   prop('house', 'House', 'Scenery', 'house'), prop('shop', 'Shop', 'Scenery', 'shop'), prop('tower', 'Apartments', 'Scenery', 'tower'), prop('garage', 'Garage', 'Scenery', 'garage'), prop('gaspump', 'Gas pump', 'Scenery', 'gaspump'),
-  prop('streetlight', 'Street light', 'Scenery', 'streetlight'), prop('gasstation', 'Gas station', 'Scenery', 'gasstation'), prop('diner', 'Diner', 'Scenery', 'diner'), prop('dealer', 'Car dealer', 'Scenery', 'dealer'), prop('warehouse', 'Warehouse', 'Scenery', 'warehouse'), prop('office', 'Office tower', 'Scenery', 'office'), prop('deadtree', 'Dead tree', 'Scenery', 'deadtree', { scale: 1.3 }),
+  prop('streetlight', 'Street light', 'Scenery', 'streetlight', { physics: 'falls', weight: 140 }), prop('gasstation', 'Gas station', 'Scenery', 'gasstation'), prop('diner', 'Diner', 'Scenery', 'diner'), prop('dealer', 'Car dealer', 'Scenery', 'dealer'), prop('warehouse', 'Warehouse', 'Scenery', 'warehouse'), prop('office', 'Office tower', 'Scenery', 'office'), prop('deadtree', 'Dead tree', 'Scenery', 'deadtree', { scale: 1.3 }),
   prop('toolbox', 'Tool chest', 'Scenery', 'toolbox'), prop('v8', 'V8 engine', 'Scenery', 'v8'), lib('trafficlight', 'Traffic light', 'Scenery', { kind: 'trafficlight' }), lib('terrain', 'Hills', 'Scenery', { kind: 'terrain' }),
 
   lib('crate', 'Breakable crate', 'Action', { kind: 'model', model: 'lib/crate.glb', physics: 'moves', weight: 25, abilities: [{ type: 'breaks', force: 4 }] }),
@@ -88,6 +89,9 @@ export const LIBRARY = [
   lib('coin', 'Coin', 'Action', { kind: 'cylinder', size: [.9, .12, .9], rot: [90, 0, 0], color: '#f2b51d', finish: 'metal', physics: 'none', abilities: [{ type: 'spin', speed: 120, axis: 'up' }], rules: [coinRule(1)] }),
   lib('medkit', 'Health pack', 'Action', { kind: 'box', size: [.7, .45, .7], color: '#d8352a', finish: 'gloss', physics: 'none', abilities: [{ type: 'bob', height: .2, speed: 1 }, { type: 'spin', speed: 60, axis: 'up' }], rules: [r({ type: 'touch', who: 'player' }, { type: 'heal', target: 'player', amount: 40 }, { type: 'sound', name: 'powerup' }, { type: 'remove', target: 'me' })] }),
   lib('bouncepad', 'Bounce pad', 'Action', { kind: 'cylinder', size: [2.4, .2, 2.4], color: '#e2387a', finish: 'glow', physics: 'none', abilities: [{ type: 'bounce', power: 11 }] }),
+  lib('gate', 'Swing gate', 'Action', { kind: 'box', size: [3.6, 1.5, .1], color: '#a8adab', texture: 'metal', finish: 'metal', physics: 'moves', weight: 70, abilities: [{ type: 'joined', how: 'hinge', edge: 'back', axis: 'up', closes: 1.5 }] }),
+  lib('wreckingball', 'Wrecking ball', 'Action', { kind: 'ball', size: [2, 2, 2], color: '#2a2d30', finish: 'metal', bounce: .1, weight: 1500, abilities: [{ type: 'joined', how: 'rope', edge: 'top', length: 9 }], rules: [r({ type: 'start' }, { type: 'push', target: 'me', x: 9, y: 0, z: 0 })] }),
+  lib('punchbag', 'Punching bag', 'Action', { kind: 'cylinder', size: [.45, 1.3, .45], color: '#8c2f22', finish: 'satin', physics: 'moves', weight: 35, abilities: [{ type: 'joined', how: 'rope', edge: 'top', length: 1.6 }] }),
   lib('mover', 'Moving platform', 'Action', { kind: 'box', size: [4, .4, 4], color: '#3f7fb5', texture: 'metal', finish: 'metal', abilities: [{ type: 'patrol', x: 8, y: 0, z: 0, seconds: 4 }] }),
   lib('zone', 'Trigger zone', 'Action', { kind: 'zone', rules: [r({ type: 'touch', who: 'player' }, { type: 'say', text: 'You found the zone' })] }),
   lib('finish', 'Finish zone', 'Action', { kind: 'zone', size: [6, 4, 6], rules: [r({ type: 'touch', who: 'player' }, { type: 'win', text: 'You made it!' })] }),
@@ -162,6 +166,7 @@ export const ABILITIES = {
   breaks: { label: 'Breaks when hit', f: [num('force', 'Hit needed', 1, 60, 1, 6, 'm/s'), { key: 'explode', label: 'Explodes', type: 'yes', def: false }] },
   boost: { label: 'Boosts cars', f: [num('power', 'Push', 1, 60, 1, 14, 'm/s')] },
   bounce: { label: 'Bounces things up', f: [num('power', 'Push', 1, 60, 1, 11, 'm/s')] },
+  joined: { label: 'Joined to something', f: [{ key: 'to', label: 'Joined to', type: 'thing', def: '' }, pick('how', 'With', { hinge: 'A hinge', rope: 'A rope', spring: 'A spring', fixed: 'Glue' }, 'hinge'), pick('edge', 'At its', { left: 'Left side', right: 'Right side', front: 'Front', back: 'Back', top: 'Top', bottom: 'Bottom', middle: 'Middle' }, 'left'), pick('axis', 'Hinge turns', { up: 'Like a door', side: 'Over its side', front: 'Over its front' }, 'up'), num('closes', 'Swings shut', 0, 10, .5, 0), num('length', 'Rope length', .2, 60, .1, 5, 'm'), num('stiff', 'Spring strength', 1, 60, 1, 10), num('force', 'Comes off at', 0, 60, 1, 0, 'm/s')] },
   health: { label: 'Has health', f: [num('amount', 'Health', 1, 10000, 5, 50)] },
 };
 
@@ -174,7 +179,7 @@ export function make(partial) { // fills in everything an object needs
   for (const q of o.rules) { q.when ||= { type: 'start' }; if (EVENTS[q.when.type]) q.when = defaultsOf(EVENTS[q.when.type], q.when); q.do = (q.do || []).map(a => ACTIONS[a.type] ? defaultsOf(ACTIONS[a.type], a) : a); }
   return o;
 }
-export const newWorld = () => ({ time: 'day', ground: 'grass', haze: .25, gravity: 9.8, mode: 'free', laps: 3, goal: 10, limit: 120, road: '', countdown: true, intro: '', music: '', weather: 'clear', cycle: 0, traffic: 0, walkers: 0, signals: true, police: false, busted: 'fine', distance: 'quarter', tree: 'sportsman', burnout: true, staging: true, story: '' });
+export const newWorld = () => ({ time: 'day', ground: 'grass', haze: .25, gravity: 9.8, mode: 'free', laps: 3, goal: 10, limit: 120, road: '', countdown: true, intro: '', music: '', weather: 'clear', cycle: 0, traffic: 0, walkers: 0, signals: true, police: false, busted: 'fine', distance: 'quarter', tree: 'sportsman', burnout: true, staging: true, story: '', crash: 'full' });
 export const newScene = (name = 'Scene 1') => ({ id: uid(), name, world: newWorld(), objects: [] });
 export const newProject = name => ({ format: FORMAT, name, scenes: [newScene()], start: 0, numbers: { score: 0 }, hud: { score: false, health: false, map: true, dials: true }, view: 'chase', gears: 'auto', look: 'none', icon: '', announcer: false, screens: [], stories: [], career: { on: false } });
 export function tidyProject(p) { // makes an older or hand-written file safe to open

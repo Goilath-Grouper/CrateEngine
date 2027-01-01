@@ -44,6 +44,14 @@ DRAG RACING
 3. Hold Space and W to bring the engine up. Let go of Space on the
    last amber. Before the green you lose on a red light.
 
+PHYSICS
+When hit, in an object's settings:
+  Stays put, Can be knocked around, Stands until a car hits it
+Abilities, Joined to something: a hinge, a rope, a spring or glue
+Water:       light things float, heavy ones sink
+Crash damage: in the scene's settings. R puts a lost wheel back on.
+The starter game Test yard shows all of it.
+
 THE TABS AT THE TOP
 Scene       the 3D view. Add a scene offers 12 finished places.
 Screens     draw your own menus, shops and gauges

@@ -1,3 +1,18 @@
+## 1.2.0
+
+Better physics, all the way through. Your games carry over and use it right away.
+- **Cars** lean, grip and slide more like real ones. A slide can be held and steered instead of turning into a spin. Curbs and bumps are smoother, and driving close behind another car makes you faster.
+- **Crashes**: hard hits bend wheels or knock them off. R puts the wheel back on. Scene settings has Crash damage, to turn it down or off.
+- **Posts fall over**: street lights, floodlights and traffic lights stand until a car hits them. Any object can do this with When hit. Ones already in your games stay solid until you change that.
+- **People fall limply** when they are hit, and get up again.
+- **Water**: light things float, people swim, and cars fill up and sink.
+- **Hinges, ropes and springs**: the new ability Joined to something, plus a swing gate, a wrecking ball and a punching bag ready to drag in.
+- **Explosions** are weaker behind a wall, and heavy things move less.
+- Things placed in the air now fall when the game starts.
+- Cars no longer clip the end of the loop.
+- New starter game: **Test yard**, with all of it in one place.
+- Games with many parked or stopped cars run faster.
+
 ## 1.1.1
 
 - The toolbar no longer covers the right panel in a small window.

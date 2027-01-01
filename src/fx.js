@@ -12,6 +12,7 @@ class Cloud { // one drawing call for thousands of soft dots
   step(dt) { let live = 0; for (let i = 0; i < this.n; i++) { const q = this.p[i]; if (q.life <= 0) { if (this.siz[i]) { this.siz[i] = 0; this.col[i * 4 + 3] = 0; } continue; } live++; q.life -= dt; const t = 1 - q.life / q.max, k = 1 - Math.min(1, q.drag * dt); q.v.x *= k; q.v.z *= k; q.v.y = q.v.y * k + q.g * dt; this.pos[i * 3] += q.v.x * dt; this.pos[i * 3 + 1] += q.v.y * dt; this.pos[i * 3 + 2] += q.v.z * dt; this.siz[i] = q.s0 + (q.s1 - q.s0) * Math.sqrt(t); this.col[i * 4 + 3] = q.a * (1 - t) * Math.min(1, t * 12); } this.m.visible = live > 0; for (const k in this.g.attributes) this.g.attributes[k].needsUpdate = true; }
 }
 const C = c => new THREE.Color(c), HOT = [C('#fff3c4'), C('#ffb03b'), C('#ff6a1a')], GREY = C('#8b8e90'), DARK = C('#26272a'), PARTY = ['#e2387a', '#f1c04a', '#19c2b0', '#4d8fe0', '#7bc043'].map(C);
+const FOAM = new THREE.Color('#dcebee');
 export class Effects {
   constructor(scene) {
     this.scene = scene; this.soft = new Cloud(scene, 1800, false); this.hot = new Cloud(scene, 1600, true); this.emit = []; this.lights = [];
@@ -22,6 +23,7 @@ export class Effects {
   skid(w, p, side, width, dark) { const L = p.clone().addScaledVector(side, -width / 2), R = p.clone().addScaledVector(side, width / 2), o = w.mark; if (o && o.L.distanceToSquared(L) < .05) return; if (o && o.L.distanceToSquared(L) < 9) { const i = this.si; this.si = (i + 1) % this.K; [o.L, o.R, L, R].forEach((q, k) => { this.sp[i * 12 + k * 3] = q.x; this.sp[i * 12 + k * 3 + 1] = q.y + .025; this.sp[i * 12 + k * 3 + 2] = q.z; this.sa[i * 4 + k] = k < 2 ? o.d : dark; }); this.dirty = true; } w.mark = { L, R, d: dark }; }
   smoke(p, n = 1, c = GREY, s = 1, up = .8) { for (let i = 0; i < n; i++) this.soft.add(p, new V(rnd(-.6, .6), rnd(.3, up), rnd(-.6, .6)), rnd(.7, 1.6), .5 * s, rnd(1.8, 3.2) * s, c, .3, .2, 1); }
   dust(p, c, n = 1) { for (let i = 0; i < n; i++) this.soft.add(p, new V(rnd(-1, 1), rnd(.4, 1.6), rnd(-1, 1)), rnd(.6, 1.5), .4, rnd(1.4, 2.8), c, .34, -.3, 1.2); }
+  splash(p, s = 1, n = 10) { for (let i = 0; i < n; i++) { const a = rnd(0, 6.283), r = rnd(.4, 2.6) * s; this.soft.add(p, new V(Math.cos(a) * r, rnd(1.5, 5.5) * s, Math.sin(a) * r), rnd(.45, 1), .18 * s, rnd(.7, 1.5) * s, FOAM, .55, -9, .8); } }
   sparks(p, n, v = new V()) { for (let i = 0; i < n; i++) this.hot.add(p, new V(rnd(-5, 5), rnd(0, 6), rnd(-5, 5)).addScaledVector(v, .5), rnd(.2, .7), rnd(.05, .12), .02, HOT[i % 2], 3, -14, .5); }
   flame(p, s = 1) { this.hot.add(p.clone().add(new V(rnd(-.25, .25) * s, 0, rnd(-.25, .25) * s)), new V(rnd(-.3, .3), rnd(1.4, 2.8), rnd(-.3, .3)), rnd(.35, .8), .75 * s, .12 * s, HOT[1 + (Math.random() * 2 | 0)], .85, 1, .5); if (Math.random() < .18) this.smoke(p.clone().add(new V(0, 1.2 * s, 0)), 1, DARK, s, 2.4); }
   confetti(p, n) { for (let i = 0; i < n; i++) this.bit(p, new V(rnd(-4, 4), rnd(3, 9), rnd(-4, 4)), [.09, .006, .06], PARTY[i % 5], 3.5, 5); }
