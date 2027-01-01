@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { CornerPass } from './light.js';
+import { plainly } from './surface.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
@@ -28,7 +29,7 @@ import { lookPass, glowOf } from './look.js';
 const V = THREE.Vector3, Q = THREE.Quaternion, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, DT = 1 / 120;
 const grp = (m, f) => ((m << 16) | f) >>> 0, GROUP = { world: grp(1, 0xffff), moves: grp(2, 0xffff), car: grp(4, 1 | 2 | 4 | 16), person: grp(8, 2), personMove: grp(0xffff, 1 | 2 | 4), ray: grp(0xffff, 1 | 2 | 4), all: grp(0xffff, 0xffff), fallen: grp(16, 1 | 2 | 4), solid: grp(0xffff, 1) };
 // shadow: size of each of the sun's maps, how many, how smooth. ao: samples for corners and contact. beams: headlights that cast shadows
-export const QUALITY = { low: { px: 1, shadow: [1024, 2, 5], post: false }, medium: { px: 1, shadow: [1024, 4, 8], post: true, msaa: 2, bloom: true, ao: 8, lamps: 1 }, high: { px: 1.5, shadow: [2048, 4, 14], post: true, msaa: 4, bloom: true, ao: 12, beams: 1024, lamps: 4 }, ultra: { px: 2, shadow: [3072, 4, 24], post: true, msaa: 4, bloom: true, ao: 20, beams: 2048, lamps: 4 } };
+export const QUALITY = { low: { px: 1, shadow: [1024, 2, 4], post: false }, medium: { px: 1, shadow: [1024, 4, 8], post: true, msaa: 2, bloom: true, ao: 8, lamps: 1 }, high: { px: 1.5, shadow: [2048, 4, 14], post: true, msaa: 4, bloom: true, ao: 12, beams: 1024, lamps: 4 }, ultra: { px: 2, shadow: [3072, 4, 24], post: true, msaa: 4, bloom: true, ao: 20, beams: 2048, lamps: 4 } };
 
 // ---------- one thing in the game ----------
 export class Thing {
@@ -59,7 +60,7 @@ export class Game {
     this.cam = new THREE.PerspectiveCamera(62, 1, .08, 4000); this.audio = new Audio(); this.hud = new Hud(el, this); this.keys = new Set(); this.mouse = { x: 0, y: 0, down: false, dx: 0, dy: 0 }; this.screens = new Screens(this, this.hud.r); this.pics = new Map(); this.input(); this.quality = 'high'; this.loop = this.loop.bind(this); this.alive = true; this.saved = {}; new ResizeObserver(() => this.resize()).observe(el);
   }
   static ready() { return Game._r ||= RAPIER.init(); }
-  setQuality(q) { this.quality = QUALITY[q] ? q : 'high'; const k = this.k = QUALITY[this.quality]; if (!this.scene) return; this.gl.setPixelRatio(Math.min(k.px, Math.max(1, devicePixelRatio))); this.sky.shadow(...k.shadow); this.composer?.dispose(); this.composer = null; const lk = this.view_ || this.project?.look || 'none'; if (k.post || lk !== 'none') { const s = this.gl.getDrawingBufferSize(new THREE.Vector2()), rt = new THREE.WebGLRenderTarget(s.x, s.y, { type: THREE.HalfFloatType, samples: k.msaa }); if (k.ao) rt.depthTexture = new THREE.DepthTexture(s.x, s.y, THREE.UnsignedIntType); const c = this.composer = new EffectComposer(this.gl, rt); c.addPass(new RenderPass(this.scene, this.cam)); this.corners = null; if (k.ao) c.addPass(this.corners = new CornerPass(this.scene, s.x, s.y, k.ao)); if (k.bloom) c.addPass(this.bloom = new UnrealBloomPass(new THREE.Vector2(s.x / 2, s.y / 2), .24 * glowOf(lk), .55, 1.15)); c.addPass(new OutputPass()); if (lk !== 'none') c.addPass(this.lookP = lookPass(lk, s)); else this.lookP = null; } this.beams(); this.resize(); }
+  setQuality(q) { if (q !== this.quality) this.sharp = 1; this.quality = QUALITY[q] ? q : 'high'; const k = this.k = QUALITY[this.quality]; if (!this.scene) return; this.gl.setPixelRatio(Math.min(k.px, Math.max(1, devicePixelRatio)) * (this.quality === 'low' ? this.sharp ?? 1 : 1)); this.sky.shadow(...k.shadow); plainly(this.quality === 'low', this.scene); this.composer?.dispose(); this.composer = null; const lk = this.view_ || this.project?.look || 'none'; if (k.post || lk !== 'none') { const s = this.gl.getDrawingBufferSize(new THREE.Vector2()), rt = new THREE.WebGLRenderTarget(s.x, s.y, { type: THREE.HalfFloatType, samples: k.msaa }); if (k.ao) rt.depthTexture = new THREE.DepthTexture(s.x, s.y, THREE.UnsignedIntType); const c = this.composer = new EffectComposer(this.gl, rt); c.addPass(new RenderPass(this.scene, this.cam)); this.corners = null; if (k.ao) c.addPass(this.corners = new CornerPass(this.scene, s.x, s.y, k.ao)); if (k.bloom) c.addPass(this.bloom = new UnrealBloomPass(new THREE.Vector2(s.x / 2, s.y / 2), .24 * glowOf(lk), .55, 1.15)); c.addPass(new OutputPass()); if (lk !== 'none') c.addPass(this.lookP = lookPass(lk, s)); else this.lookP = null; } this.beams(); this.resize(); }
   resize() { const w = this.el.clientWidth || 1, H = this.el.clientHeight || 1, h = this.p2 ? H / 2 : H; this.gl.setSize(w, H, false); if (this.p2) { this.p2.cam.aspect = w / h; this.p2.cam.updateProjectionMatrix(); } this.composer?.setPixelRatio(this.gl.getPixelRatio()); this.composer?.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.fx?.resize(h * this.gl.getPixelRatio() / (2 * Math.tan(this.cam.fov * rad / 2)) ); }
   // ---------- setting up ----------
   async load(project, sceneIndex = project.start, keep = null) {
@@ -127,8 +128,11 @@ export class Game {
   restart() { const p = this.project, s = this.si; if (this.lastEvent) this.event = this.lastEvent; this.load(p, s); }
   goScene(n) { const i = this.project.scenes.findIndex(s => s.name === n || s.id === n); if (i < 0) return this.tell('warn', `There's no scene called ${n}`); this.switching = i; }
   // ---------- each frame ----------
+  ease(sec) { // on Low, a computer that can't keep up gets a less sharp picture, step by step, until it can
+    if (this.quality !== 'low' || document.hidden) return; this.slow = sec > .045 ? (this.slow || 0) + 1 : Math.max(0, (this.slow || 0) - 2); if (this.slow < 12 || (this.sharp ?? 1) < .45) return; this.sharp = (this.sharp ?? 1) * .75; this.slow = -4; this.gl.setPixelRatio(this.sharp); this.resize();
+  }
   loop(now) {
-    if (!this.running) return; requestAnimationFrame(this.loop); if (!this.scene) return; const real = Math.min(.1, (now - this.last) / 1000); this.last = now; this.fps = lerp(this.fps || 60, 1 / Math.max(.001, real), .05); if (this.switching != null) { const i = this.switching; this.switching = null; this.lastEvent = this.event; this.load(this.project, i, this.numbers); return; }
+    if (!this.running) return; requestAnimationFrame(this.loop); if (!this.scene) return; const real = Math.min(.1, (now - this.last) / 1000); this.ease((now - this.last) / 1000); this.last = now; this.fps = lerp(this.fps || 60, 1 / Math.max(.001, real), .05); if (this.switching != null) { const i = this.switching; this.switching = null; this.lastEvent = this.event; this.load(this.project, i, this.numbers); return; }
     try { this.frame(real); } catch (e) { console.error(e); this.running = false; this.tell('crash', String(e?.stack || e)); }
   }
   frame(real) {

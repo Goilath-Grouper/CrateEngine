@@ -65,13 +65,23 @@ export function textures(name) {
 
 // ---------- what every surface does on top of its texture ----------
 // Hides the repeat, adds big slow stains, and gets wet, puddled or snowed on.
+let low = false; // Low graphics leaves out the parts that take the most work
+export const plainly = (v, scene) => { if (low === v) return; low = v; scene?.traverse(m => { for (const k of [].concat(m.material || [])) if (k.userData?.surf) k.needsUpdate = true; }); };
 export const AIR = { value: new THREE.Vector4(0, 0, 0, 0) }; // time, how hard it rains
 const PARS = `uniform vec4 sfA;uniform vec4 sfW;uniform vec4 sfR;uniform vec4 sfAir;uniform float sfG;
 float sfH(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float sfV(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(sfH(i),sfH(i+vec2(1,0)),f.x),mix(sfH(i+vec2(0,1)),sfH(i+vec2(1,1)),f.x),f.y);}
 vec2 sfO,sfP,sfX,sfY,sfF=vec2(1);float sfM=0.;vec4 sfN;float sfPud=0.,sfSnow=0.,sfWet=0.,sfDry=0.;
-vec4 sfT(sampler2D t,vec2 u){if(sfA.x<.5)return texture2D(t,u);vec4 a=textureGrad(t,u*sfF+sfO,sfX,sfY);return sfM>0.001?mix(a,textureGrad(t,u+sfP,sfX,sfY),sfM):a;}
-void sfSet(vec2 u){sfX=dFdx(u);sfY=dFdy(u);sfO=sfP=vec2(0);
+vec4 sfT(sampler2D t,vec2 u){
+#ifdef SF_LOW
+return texture2D(t,u);
+#endif
+if(sfA.x<.5)return texture2D(t,u);vec4 a=textureGrad(t,u*sfF+sfO,sfX,sfY);return sfM>0.001?mix(a,textureGrad(t,u+sfP,sfX,sfY),sfM):a;}
+void sfSet(vec2 u){
+#ifdef SF_LOW
+return;
+#endif
+sfX=dFdx(u);sfY=dFdy(u);sfO=sfP=vec2(0);
   if(sfA.x>1.5){vec2 c=floor(u*sfA.y);if(sfA.y<1.5){sfF=vec2(sfH(c+3.)>.5?1.:-1.,sfH(c+7.)>.5?1.:-1.);sfX*=sfF;sfY*=sfF;}else sfO=floor(vec2(sfH(c),sfH(c+19.))*sfA.y)/sfA.y;}
   else if(sfA.x>.5){float k=sfV(u*.9+sfV(u*3.1)*.35)*7.,f=fract(k),i=floor(k);sfO=sin(vec2(3.,7.)*i)*.5;sfP=sin(vec2(3.,7.)*(i+1.))*.5;sfM=max(f,.0011);}}
 vec3 sfRing(vec2 p,float t){vec3 o=vec3(0);for(int k=0;k<2;k++){vec2 q=p*(k==0?2.1:3.3)+float(k)*7.3,i=floor(q);float h=sfH(i),a=fract(t*(.9+.5*h)+h*9.);vec2 d=fract(q)-.5-(vec2(sfH(i+5.),sfH(i+9.))-.5)*.4;float l=length(d),w=sin((l-a*.42)*60.)*smoothstep(.05,0.,abs(l-a*.42))*(1.-a);o.xy+=d/max(l,.01)*w;}return o;}
@@ -79,19 +89,38 @@ vec3 sfRing(vec2 p,float t){vec3 o=vec3(0);for(int k=0;k<2;k++){vec2 q=p*(k==0?2
 const MAP = `
 #ifdef USE_MAP
 { vec2 u=vMapUv,w=u*sfA.w;sfSet(u);vec4 s;if(sfM>0.){vec4 a=textureGrad(map,u+sfO,sfX,sfY),b=textureGrad(map,u+sfP,sfX,sfY);sfM=smoothstep(.3,.7,sfM-.35*dot(a.rgb-b.rgb,vec3(1.)));s=mix(a,b,sfM);}else s=sfT(map,u);sfN=sfT(normalMap,u);
-  float b1=sfV(w*.045+3.),b2=sfV(w*.17+9.),b3=sfV(w*.7+5.),g=b1*.5+b2*.32+b3*.18;
+  
+#ifdef SF_LOW
+float b1=sfV(w*.06+3.),b2=b1,g=b1;
+#else
+float b1=sfV(w*.045+3.),b2=sfV(w*.17+9.),b3=sfV(w*.7+5.),g=b1*.5+b2*.32+b3*.18;
+#endif
+
   vec3 tint=diffuseColor.rgb;if(sfG>0.)tint*=mix(vec3(1.02,1.,1.),vec3(1.4,1.1,.8),smoothstep(.35,.75,b1*.55+b2*.45)*sfG);
   diffuseColor.rgb=s.rgb*mix(vec3(1.),tint,s.a)*(1.+(g-.5)*2.*sfA.z);sfDry=1.-s.a;
   float up=clamp(normalize(transformNormalByInverseViewMatrix(normalize(vNormal),viewMatrix)).y,0.,1.);if(!gl_FrontFacing)up=0.;
-  if(sfR.x>0.){ float W=sfR.x,x=w.x-.922-W,y=w.y,e=W-abs(x),n=sfV(vec2(x*1.3,y*.4)),f=sfV(vec2(x*7.,y*3.));
+  if(sfR.x>0.){ float W=sfR.x,x=w.x-.922-W,y=w.y,e=W-abs(x),n=sfV(vec2(x*1.3,y*.4)),f=
+#ifdef SF_LOW
+n;
+#else
+sfV(vec2(x*7.,y*3.));
+#endif
+
     if(sfR.y<1.5){ float L=2.*W/max(1.,floor(2.*W/3.5+.5)),l=(fract((x+W)/L)-.5)*L,c=abs(l)-.82,k=exp(-c*c/.12)*(.55+.6*n);
-      diffuseColor.rgb*=1.-.17*k;sfN.a-=.07*k;diffuseColor.rgb*=1.-.13*exp(-l*l/.1)*sfV(vec2(3.,y*.08))*(.5+f*.7);
+      diffuseColor.rgb*=1.-.17*k;sfN.a-=.07*k;
+#ifndef SF_LOW
+diffuseColor.rgb*=1.-.13*exp(-l*l/.1)*sfV(vec2(3.,y*.08))*(.5+f*.7);
+#endif
+
       float d=smoothstep(.95,.05,e+(n-.5)*.7)*(.35+.65*f);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.17,.125)*(.7+.6*f),d*.5);
+
+#ifndef SF_LOW
       vec2 q=vec2(x,y)*.34;q+=(vec2(sfV(q*2.1),sfV(q*2.1+9.))-.5)*.34+(vec2(sfV(w*3.1),sfV(w*3.1+9.))-.5)*.05;vec2 i=floor(q),fr=fract(q),mg=vec2(0),mr=vec2(0);float m=9.,cr=9.;
       for(int a=-1;a<=1;a++)for(int o=-1;o<=1;o++){vec2 z=vec2(float(o),float(a)),r=z+vec2(sfH(i+z),sfH(i+z+31.))-fr;float t=dot(r,r);if(t<m){m=t;mr=r;mg=z;}}
       for(int a=-1;a<=1;a++)for(int o=-1;o<=1;o++){vec2 z=mg+vec2(float(o),float(a)),r=z+vec2(sfH(i+z),sfH(i+z+31.))-fr,t=r-mr;if(dot(t,t)>.0001)cr=min(cr,dot(.5*(mr+r),normalize(t)));}
       float px=fwidth(w.x)+fwidth(w.y),on=smoothstep(.56,.68,sfV(vec2(x*.12+5.,y*.045)))*sfR.z,tr=(1.-smoothstep(.0015+.003*f,.005+.005*f+px*.3,cr))*on/(1.+px*9.);diffuseColor.rgb*=1.-.62*tr;sfN.a-=.08*tr;
       vec2 pc=vec2(floor((x+W)/L),floor(y/9.)),pq=vec2(fract((x+W)/L),fract(y/9.));if(sfH(pc+2.)>.9){float z=1.5+2.5*sfH(pc+4.);vec2 a=abs(pq-vec2(.5,.5))*vec2(L,9.)-vec2(L*.36,z);float t=max(a.x,a.y)+(f-.5)*.04;diffuseColor.rgb*=1.-(.2*smoothstep(.02,-.02,t)+.3*smoothstep(.045,0.,abs(t)))*sfR.z;}
+#endif
     } else if(sfR.y<2.5){ float c=abs(abs(x)-.85),k=smoothstep(.55,.1,c+(n-.5)*.35);diffuseColor.rgb*=1.-.2*k;sfN.a-=.03*k;float d=smoothstep(1.1,.1,e+(f-.5)*.8);diffuseColor.rgb*=1.+.16*d+.1*smoothstep(.5,.1,abs(x)+(n-.5)*.4); } }
   sfWet=sfW.x*mix(.5,1.,up);if(sfW.x>0.){ float lum=dot(s.rgb,vec3(.33)),z=sfV(w*.21+17.)*.62+sfV(w*.83+2.)*.38;sfPud=smoothstep(.0,.07,z-(1.02-sfW.x*.5)-(1.-sfW.z)*.34-lum*.05)*smoothstep(.93,.985,up);diffuseColor.rgb*=1.-.45*sfWet*(1.-.25*sfPud);diffuseColor.rgb*=1.-.3*sfPud; }
   if(sfW.y>0.){ float z=sfV(w*.5)*.45+sfV(w*2.3+4.)*.35+sfV(w*9.)*.2;sfSnow=smoothstep(0.,.16,sfW.y*1.35*smoothstep(.45,.85,up)-z*.95);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.89,.93)*(.93+.1*z),sfSnow); }
@@ -109,8 +138,8 @@ roughnessFactor=clamp(roughness*sfN.a*2.,.035,1.);{float l=min(length(sfN.xyz*2.
 `;
 export function dress(m, name, { road = null, macro = null, grassy = name === 'grass' ? 1 : 0, puddles = grassy || name === 'sand' || name === 'gravel' ? .35 : name === 'dirt' ? .75 : 1 } = {}) {
   const t = T[name]; if (!t) return m; const u = m.userData.surf = { sfA: { value: new THREE.Vector4(t[2], t[3], macro ?? t[4], t[0]) }, sfW: { value: new THREE.Vector4(0, 0, puddles, 0) }, sfR: { value: new THREE.Vector4(...(road || [0, 0, 0]), 0) }, sfG: { value: grassy }, sfAir: AIR };
-  m.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + PARS).replace('#include <map_fragment>', MAP).replace('#include <roughnessmap_fragment>', ROUGH).replace('#include <normal_fragment_maps>', NORM).replace('#include <metalnessmap_fragment>', 'float metalnessFactor=metalness*(1.-.9*sfDry)*(1.-sfSnow);'); };
-  m.customProgramCacheKey = () => 'surface'; const how = { road, macro, grassy, puddles }; m.clone = function () { const k = new this.constructor().copy(this); dress(k, name, how); k.userData.surf.sfW.value.copy(u.sfW.value); return k; }; return m;
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + (low ? '#define SF_LOW\n' : '') + PARS).replace('#include <map_fragment>', MAP).replace('#include <roughnessmap_fragment>', ROUGH).replace('#include <normal_fragment_maps>', NORM).replace('#include <metalnessmap_fragment>', 'float metalnessFactor=metalness*(1.-.9*sfDry)*(1.-sfSnow);'); };
+  m.customProgramCacheKey = () => low ? 'surface low' : 'surface'; const how = { road, macro, grassy, puddles }; m.clone = function () { const k = new this.constructor().copy(this); dress(k, name, how); k.userData.surf.sfW.value.copy(u.sfW.value); return k; }; return m;
 }
 
 // ---------- hills: grass on the flat, rock on the steep parts, and something else up high ----------
@@ -119,7 +148,7 @@ export function hillMaterial(o) {
   const m = new THREE.MeshStandardMaterial({ map: g.map, normalMap: g.normalMap, roughness: .96, side: THREE.DoubleSide }); m.userData.surf = u;
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 hP,hN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nhP=position;hN=normal;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + PARS + 'varying vec3 hP,hN;uniform vec3 hG,hR,hT;uniform float hHi;uniform sampler2D rM,rN;uniform mat3 normalMatrix;vec3 hB;').replace('#include <map_fragment>', `
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + (low ? '#define SF_LOW\n' : '') + PARS + 'varying vec3 hP,hN;uniform vec3 hG,hR,hT;uniform float hHi;uniform sampler2D rM,rN;uniform mat3 normalMatrix;vec3 hB;').replace('#include <map_fragment>', `
 { vec3 N=normalize(hN),p=hP;vec2 w=p.xz;sfSet(w*.2);sfM=smoothstep(.3,.7,sfM);vec4 a=sfT(map,w*.2),an=sfT(normalMap,w*.2);float slope=1.-N.y,b1=sfV(w*.03),b2=sfV(w*.13+7.),b3=sfV(w*.6+3.),n=b2*.5+b3*.5,g=b1*.5+b2*.32+b3*.18;
   float hi=smoothstep(hHi,hHi+5.,p.y+(b2-.5)*7.+b3*2.5)*(slope<.35?1.:.3),lum=dot(a.rgb,vec3(.33));
   float k=smoothstep(-.06,.06,slope-(.13+(n-.5)*.16)-.05+(.35-lum)*.08);vec3 gc=a.rgb*hG*mix(vec3(1.),mix(vec3(1.,1.,.96),vec3(1.38,1.1,.78),smoothstep(.35,.75,b1*.55+b2*.45)),sfG);
@@ -130,5 +159,5 @@ export function hillMaterial(o) {
   diffuseColor.rgb=gc*(1.+(g-.5)*.5);float up=N.y;sfWet=sfW.x*mix(.5,1.,up);diffuseColor.rgb*=1.-.4*sfWet;
   if(sfW.y>0.){float z=sfV(w*.5)*.45+sfV(w*2.3+4.)*.35+sfV(w*9.)*.2;sfSnow=smoothstep(0.,.16,sfW.y*1.35*smoothstep(.5,.85,up)-z*.95);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.89,.93)*(.93+.1*z),sfSnow);hB=normalize(mix(hB,N,sfSnow*.6));}}
 `).replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(roughness,.5,sfWet*.6);').replace('#include <normal_fragment_maps>', 'normal=normalize(normalMatrix*hB)*faceDirection;');
-  }; m.customProgramCacheKey = () => 'hills'; return m;
+  }; m.customProgramCacheKey = () => low ? 'hills low' : 'hills'; return m;
 }

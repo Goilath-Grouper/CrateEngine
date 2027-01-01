@@ -12,7 +12,7 @@ Better shadows and textures. Your games carry over and look different right away
 - **Hills** show real rock on the steep parts. **Water** has moving waves that mirror the sky.
 - New grounds: gravel, cobblestone, tiles and ice.
 
-These looks are more work for the graphics card. If a game runs slower, pick Medium or Low under Settings, or in the pause menu of the game.
+These looks are more work for the graphics card. If a game runs slower, pick Medium or Low under Settings, or in the pause menu of the game. On Low, a computer that still can't keep up gets a less sharp picture by itself, so the game stays playable.
 
 ## 1.2.0
 

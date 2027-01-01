@@ -39,7 +39,7 @@ export class SunShadow extends THREE.DirectionalLight {
     s.getViewport = f => vp[this.now[f]]; s.getCamera = f => this.cams[this.now[f]]; s.getViewportCount = () => { this.lay(); return this.now.length; }; s.updateMatrices = () => { if (s.map) { s.map.scissorTest = true; s.map.scissor.copy(at(0)); } };
     s.getFrustum = (f = 0) => { if (f && this.gl) { const st = this.gl.state; st.setScissorTest(true); st.scissor(at(f)); this.gl.clear(false, true, false); } return this.fr[this.now[f]]; };
   }
-  setup(tile, n, taps) { this.tile = tile; this.n = n; this.taps = taps; const s = this.shadow; this.castShadow = tile > 0; if (!tile) return; this.fresh = true; this.spans = n > 2 ? [10, 34, 110, 320] : [14, 60]; s._frameExtents.set(2, n > 2 ? 2 : 1); s.mapSize.set(tile, tile); s.map?.dispose(); s.map?.depthTexture?.dispose(); s.map = null; }
+  setup(tile, n, taps) { this.tile = tile; this.n = n; this.taps = taps; const s = this.shadow; this.castShadow = tile > 0; if (!tile) return; this.fresh = true; this.spans = n > 2 ? [10, 34, 110, 320] : [12, 45]; s._frameExtents.set(2, n > 2 ? 2 : 1); s.mapSize.set(tile, tile); s.map?.dispose(); s.map?.depthTexture?.dispose(); s.map = null; }
   // p is what the game is about, cam is who looks at it
   aim(dir, p, cam, zoom = 1) {
     const q = this.turn ||= new THREE.Quaternion(); q.setFromRotationMatrix(M1.lookAt(dir, O, Math.abs(dir.y) > .999 ? new V(1, 0, 0) : Y)); const inv = Q1.copy(q).invert(); this.dir = dir; const f = cam ? F.set(0, 0, -1).applyQuaternion(cam.getWorldQuaternion(Q2)) : null, c = cam ? C0.setFromMatrixPosition(cam.matrixWorld) : p, near = c.distanceTo(p) < 60; let z = 0;
@@ -51,7 +51,7 @@ export class SunShadow extends THREE.DirectionalLight {
   }
   lay() { // called by the renderer just before the shadow is drawn
     if (!this.turn) return; const s = this.shadow, all = this.fresh || this.every || !this.lit?.equals(this.turn) || this.old[0].z !== this.at[0].z, k = this.tick++; this.fresh = false; (this.lit ||= new THREE.Quaternion()).copy(this.turn); this.now.length = 0;
-    for (let i = 0; i < this.n; i++) { const o = this.old[i], a = this.at[i], S = this.S[i]; if (all || i < 2 || k % (i === 2 ? 2 : 4) === i - 2 || o.S !== S || Math.hypot(o.p.x - a.x, o.p.y - a.y) > S * .12) { this.now.push(i); o.p.copy(a); o.S = S; o.z = a.z; } }
+    for (let i = 0; i < this.n; i++) { const o = this.old[i], a = this.at[i], S = this.S[i]; if (all || i < (this.n > 2 ? 2 : 1) || k % (i === 2 ? 2 : 4) === (i === 3 ? 1 : 0) || o.S !== S || Math.hypot(o.p.x - a.x, o.p.y - a.y) > S * .12) { this.now.push(i); o.p.copy(a); o.S = S; o.z = a.z; } }
     const S0 = this.S[0], a0 = this.at[0];
     for (let i = 0; i < this.n; i++) {
       const c = this.cams[i], { S, p: a } = this.old[i]; if (this.now.includes(i)) { c.left = c.bottom = -S; c.right = c.top = S; c.near = 0; c.far = DEEP; c._reversedDepth = s.camera._reversedDepth; c.updateProjectionMatrix(); c.quaternion.copy(this.turn); c.position.set(a.x, a.y, a.z + DEEP / 2).applyQuaternion(this.turn); c.updateMatrixWorld(true);
