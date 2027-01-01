@@ -1,3 +1,9 @@
+## 1.1.1
+
+- The toolbar no longer covers the right panel in a small window.
+- Garage scenes open with the view inside the garage.
+- The race clock reads right at ten seconds.
+
 ## 1.1.0
 
 The big one. Your games and settings carry over.
