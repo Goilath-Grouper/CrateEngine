@@ -233,7 +233,7 @@ func routes() http.Handler {
 		})
 	}
 	get("start", func(*http.Request) (any, error) {
-		return M{"version": version, "folder": homeDir, "settings": settings(), "rec": recName, "code": claudeCodeLine()}, nil
+		return M{"version": version, "folder": homeDir, "settings": settings(), "code": claudeCodeLine()}, nil
 	})
 	get("projects", func(*http.Request) (any, error) { return listProjects(), nil })
 	m.HandleFunc("GET /api/project", func(w http.ResponseWriter, r *http.Request) {
@@ -401,7 +401,11 @@ func routes() http.Handler {
 		}
 	})
 	get("status", func(r *http.Request) (any, error) {
-		return M{"update": upd.get(), "github": gh.get(), "lm": LM{settings()}.status(r.Context()), "setup": setup.get(), "chat": chatLinked(), "claude": claudeLinked(), "windows": clients.Load()}, nil
+		l := LM{settings()}.status(r.Context())
+		if l.Up && !l.Auth {
+			setup.forget(false)
+		}
+		return M{"update": upd.get(), "github": gh.get(), "lm": l, "setup": setup.get(), "chat": chatLinked(), "claude": claudeLinked(), "windows": clients.Load()}, nil
 	})
 	post("ask", func(r *http.Request, q req) (any, error) {
 		l := LM{settings()}
@@ -416,7 +420,26 @@ func routes() http.Handler {
 		}
 		return l.ask(r.Context(), id, q.System, q.Text, "changes", sc)
 	})
-	post("lm/setup", func(*http.Request, req) (any, error) { setup.start(LM{settings()}); return setup.get(), nil })
+	post("lm/setup", func(_ *http.Request, q req) (any, error) {
+		o, size, err := wanted(q.What, q.Data)
+		if err != nil {
+			return M{}, err
+		}
+		setup.start(LM{settings()}, o, size)
+		return setup.get(), nil
+	})
+	get("lm/models", func(r *http.Request) (any, error) {
+		l := LM{settings()}
+		gpu, ram := l.here()
+		return picks(l.status(r.Context()), gpu, ram), nil
+	})
+	post("lm/check", func(r *http.Request, _ req) (any, error) {
+		c := LM{settings()}.check(r.Context())
+		if c.OK {
+			setup.forget(true)
+		}
+		return c, nil
+	})
 	post("lm/stop", func(*http.Request, req) (any, error) {
 		setup.mu.Lock()
 		if setup.cancel != nil {
@@ -455,7 +478,7 @@ func routes() http.Handler {
 				s.LMURL = *q.LMURL
 			}
 			if q.LMToken != nil {
-				s.LMToken = strings.TrimSpace(*q.LMToken)
+				s.LMToken = cleanToken(*q.LMToken)
 			}
 			if q.Model != nil {
 				s.Model = *q.Model
@@ -476,6 +499,9 @@ func routes() http.Handler {
 				s.UI = *q.UI
 			}
 		})
+		if q.LMURL != nil || q.LMToken != nil {
+			setup.forget(true)
+		}
 		reply(w, settings(), err)
 	})
 	remoteRoutes(m)

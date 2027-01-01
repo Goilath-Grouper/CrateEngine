@@ -1,5 +1,6 @@
 // A living town: cars that keep to their lane and stop at lights, people on the sidewalks, and the police.
 import * as THREE from 'three';
+import { stranger } from './people.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { build, rad } from './build.js';
 import { make } from './data.js';
@@ -24,7 +25,7 @@ export class Traffic {
     const g = this.g, w = g.w, jobs = [], put = async (o, f) => { const n = build(o); await n.userData.ready; if (!g.world) return; f(g.add(o, n)); }; const n = Math.min(40, w.traffic | 0);
     for (let i = 0; i < n && this.roads.length; i++) { const [m, weight, power, paints] = CARS[i % CARS.length]; jobs.push(put(make({ kind: 'car', name: 'Traffic', model: `lib/${m}.glb`, power, weight, paint: pick(paints), driver: 'computer', brain: 'cruise', nitro: 0, lights: false, pos: [0, -40 - i * 3, 0] }), t => this.join(t, 'car'))); }
     if (w.police && this.roads.length) for (let i = 0; i < 6; i++) jobs.push(put(make({ kind: 'car', name: 'Police', model: 'lib/police.glb', power: 520, weight: 1850, grip: 1.15, tough: 1.6, driver: 'computer', brain: 'cruise', nitro: 2, skill: .5 + i * .07, pos: [0, -200 - i * 3, 0] }), t => this.join(t, 'cop')));
-    for (let i = 0; i < Math.min(30, w.walkers | 0) && this.roads.length; i++) jobs.push(put(make({ kind: 'person', name: 'Local', model: `lib/${FOLK[i % FOLK.length]}.glb`, mind: 'wander', speed: 1.4, pos: [0, -300 - i * 3, 0] }), t => { this.folk.push(t); t.local = true; this.seatFolk(t, true); })); await Promise.all(jobs); if (!g.world) return; for (const c of this.cops) this.park(c, c !== this.cops[0]);
+    for (let i = 0; i < Math.min(30, w.walkers | 0) && this.roads.length; i++) jobs.push(put(make({ kind: 'person', name: 'Local', model: `lib/${FOLK[i % FOLK.length]}.glb`, mind: 'wander', speed: 1.4, style: stranger(), pos: [0, -300 - i * 3, 0] }), t => { this.folk.push(t); t.local = true; this.seatFolk(t, true); })); await Promise.all(jobs); if (!g.world) return; for (const c of this.cops) this.park(c, c !== this.cops[0]);
   }
   join(t, kind) { const c = t.car, v = { c, t, kind, out: 0, mood: .85 + Math.random() * .3 }; c.v_ = v; c.pilot = dt => this.drive(v, dt); c.street = true; this[kind === 'cop' ? 'cops' : 'cars'].push(v); this.spot(v, 20, 260); }
   park(v, on) { v.parked = on; v.t.show(!on); if (!on) this.spot(v, 110, 240); else { v.chasing = false; this.g.audio.siren(v.c, false); } }

@@ -171,3 +171,30 @@ func pickFile(title, kind, pattern string) string {
 	}
 	return syscall.UTF16ToString(buf)
 }
+
+// memoryGB is how much memory the biggest graphics card and the whole PC have.
+func memoryGB() (gpu, ram float64) {
+	var k syscall.Handle
+	const class = `SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\`
+	for i := 0; i < 20; i++ {
+		if syscall.RegOpenKeyEx(syscall.HKEY_LOCAL_MACHINE, w16(class+string([]byte{'0', '0', '0' + byte(i/10), '0' + byte(i%10)})), 0, syscall.KEY_READ, &k) != nil {
+			continue
+		}
+		var b [8]byte
+		n, t := uint32(8), uint32(0)
+		if syscall.RegQueryValueEx(k, w16("HardwareInformation.qwMemorySize"), nil, &t, &b[0], &n) == nil && n == 8 {
+			gpu = max(gpu, float64(binary.LittleEndian.Uint64(b[:]))/1e9)
+		}
+		syscall.RegCloseKey(k)
+	}
+	m := struct {
+		size, load uint32
+		sum        uint64
+		rest       [6]uint64
+	}{}
+	m.size = uint32(unsafe.Sizeof(m))
+	if r, _, _ := kern32.NewProc("GlobalMemoryStatusEx").Call(uintptr(unsafe.Pointer(&m))); r != 0 {
+		ram = float64(m.sum) / 1e9
+	}
+	return
+}

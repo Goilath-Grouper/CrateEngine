@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -17,10 +18,22 @@ import (
 	"time"
 )
 
-const recModel = "qwen/qwen3.5-9b"
-const recName = "Qwen 3.5 9B"
+var errAuth = errors.New("LM Studio wants an API token. Paste it in Settings, then press Check")
 
-var errAuth = errors.New("LM Studio wants an API token. Paste it in Settings")
+// authErr says what is wrong with the token.
+type authErr struct{ msg string }
+
+func (e authErr) Error() string        { return e.msg }
+func (e authErr) Is(target error) bool { return target == errAuth }
+
+// cleanToken takes off what often comes along when a token is copied.
+func cleanToken(t string) string {
+	t = strings.Trim(strings.TrimSpace(t), "\"'`")
+	if len(t) > 7 && strings.EqualFold(t[:7], "bearer ") {
+		t = t[7:]
+	}
+	return strings.Join(strings.Fields(t), "")
+}
 
 type LM struct{ S Settings }
 
@@ -48,7 +61,7 @@ func (l LM) do(ctx context.Context, method, path string, body, out any) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return fmt.Errorf("LM Studio isn't answering at %s", l.S.LMURL)
+		return offErr{l.S.LMURL, err}
 	}
 	defer r.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(r.Body, 32<<20))
@@ -56,7 +69,13 @@ func (l LM) do(ctx context.Context, method, path string, body, out any) error {
 		return err
 	}
 	if r.StatusCode == 401 || r.StatusCode == 403 {
-		return errAuth
+		switch {
+		case l.S.LMToken == "":
+			return errAuth
+		case r.StatusCode == 403:
+			return authErr{"LM Studio knows the API token, but the token isn't allowed to do this. In LM Studio, open Developer, Server Settings, Manage Tokens, and give it every permission"}
+		}
+		return authErr{"LM Studio didn't accept the API token. Copy a new one from Developer, Server Settings, Manage Tokens in LM Studio, then press Check"}
 	}
 	if r.StatusCode >= 300 {
 		var e struct {
@@ -84,6 +103,14 @@ func (l LM) do(ctx context.Context, method, path string, body, out any) error {
 	return json.Unmarshal(b, out)
 }
 
+type offErr struct { // nobody answers there
+	at  string
+	why error
+}
+
+func (e offErr) Error() string { return "LM Studio isn't answering at " + e.at }
+func (e offErr) Unwrap() error { return e.why }
+
 type lmErr struct {
 	code int
 	msg  string
@@ -102,6 +129,7 @@ type Model struct {
 type LMStatus struct {
 	Up     bool    `json:"up"`
 	Error  string  `json:"error,omitempty"`
+	Auth   bool    `json:"auth"` // the token is the trouble
 	Models []Model `json:"models"`
 	Use    string  `json:"use"` // the model requests will go to
 	Ready  bool    `json:"ready"`
@@ -110,12 +138,10 @@ type LMStatus struct {
 	Rec    string  `json:"rec"`
 }
 
-func isRec(k string) bool {
-	k = strings.ToLower(k)
-	return strings.Contains(k, "qwen3.5-9b") && !strings.Contains(k, "distill") && !strings.Contains(k, "embed")
-}
 func (l LM) status(ctx context.Context) LMStatus {
-	st := LMStatus{Models: []Model{}, CLI: lmsPath() != "", Rec: recName}
+	gpu, ram := l.here()
+	rec := bestOffer(gpu, ram)
+	st := LMStatus{Models: []Model{}, CLI: lmsPath() != "", Rec: rec.Name}
 	ctx, c := context.WithTimeout(ctx, 4*time.Second)
 	defer c()
 	var v1 struct {
@@ -140,7 +166,7 @@ func (l LM) status(ctx context.Context) LMStatus {
 			if n == "" {
 				n = m.Key
 			}
-			x := Model{Key: m.Key, Name: n, Loaded: len(m.Loaded) > 0, Size: m.Size, Rec: isRec(m.Key)}
+			x := Model{Key: m.Key, Name: n, Loaded: len(m.Loaded) > 0, Size: m.Size, Rec: rec.is(m.Key)}
 			if x.Loaded {
 				x.inst = m.Loaded[0].ID
 			}
@@ -153,7 +179,7 @@ func (l LM) status(ctx context.Context) LMStatus {
 			} `json:"data"`
 		}
 		if errors.Is(err, errAuth) {
-			st.Up, st.Error = true, err.Error()
+			st.Up, st.Error, st.Auth = true, err.Error(), true
 			return st
 		}
 		if e2 := l.do(ctx, "GET", "/v1/models", nil, &old); e2 != nil {
@@ -162,7 +188,7 @@ func (l LM) status(ctx context.Context) LMStatus {
 		st.Up = true
 		for _, m := range old.Data {
 			if !strings.Contains(strings.ToLower(m.ID), "embed") {
-				st.Models = append(st.Models, Model{Key: m.ID, Name: m.ID, Loaded: true, Rec: isRec(m.ID), inst: m.ID})
+				st.Models = append(st.Models, Model{Key: m.ID, Name: m.ID, Loaded: true, Rec: rec.is(m.ID), inst: m.ID})
 			}
 		}
 	}
@@ -217,12 +243,18 @@ func (l LM) ask(ctx context.Context, model, sys, user, name string, schema map[s
 	}
 	var last error
 	noEffort := false
+	if k := strings.ToLower(model); strings.Contains(k, "qwen3-") && !strings.Contains(k, "coder") {
+		user += "\n/no_think" // how this family is told to answer straight away
+	}
 	for try := 0; try < 3; try++ {
 		body := map[string]any{"model": model, "temperature": .4, "max_tokens": 12000, "stream": false,
 			"messages":        []msg{{"system", sys}, {"user", user}},
 			"response_format": map[string]any{"type": "json_schema", "json_schema": map[string]any{"name": name, "strict": true, "schema": schema}}}
 		if !noEffort {
 			body["reasoning_effort"] = "none"
+			if strings.Contains(strings.ToLower(model), "gpt-oss") {
+				body["reasoning_effort"] = "low" // it always thinks a little
+			}
 		}
 		if try == 2 { // last try: plain request with the schema written out
 			sj, _ := json.Marshal(schema)
@@ -305,6 +337,7 @@ type SetupState struct {
 	Err  string  `json:"err"`
 	Need string  `json:"need"` // install = LM Studio itself is missing
 	Done bool    `json:"done"`
+	link bool    // the trouble was the connection, so it goes away when that works
 }
 
 var setup Setup
@@ -315,7 +348,14 @@ func (s *Setup) set(f func(*SetupState)) {
 	f(&s.St)
 	s.mu.Unlock()
 }
-func (s *Setup) start(l LM) {
+func (s *Setup) forget(all bool) { // drops an error that no longer holds
+	s.set(func(t *SetupState) {
+		if !t.Busy && (all || t.link) {
+			t.Err, t.link = "", false
+		}
+	})
+}
+func (s *Setup) start(l LM, o Offer, quant string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.St.Busy {
@@ -325,24 +365,29 @@ func (s *Setup) start(l LM) {
 	s.cancel = c
 	s.St = SetupState{Busy: true, Step: "Looking for LM Studio", Pct: -1}
 	go func() {
-		err := s.run(ctx, l)
+		err := s.run(ctx, l, o, quant)
 		s.set(func(t *SetupState) {
 			t.Busy = false
 			if err != nil {
-				t.Err = err.Error()
+				var off offErr
+				t.Err, t.link = err.Error(), errors.Is(err, errAuth) || errors.As(err, &off) || t.link
 				if ctx.Err() != nil {
 					t.Err = ""
 					t.Step = ""
 				}
 			} else {
-				t.Done, t.Step, t.Pct = true, recName+" is ready", 100
+				t.Done, t.Step, t.Pct = true, o.Name+" is ready", 100
 			}
 		})
 	}()
 }
-func (s *Setup) run(ctx context.Context, l LM) error {
+func (s *Setup) run(ctx context.Context, l LM, o Offer, quant string) error {
 	st := l.status(ctx)
 	if !st.Up {
+		s.set(func(t *SetupState) { t.link = true })
+		if !l.mine() {
+			return errors.New("nothing answers at " + l.S.LMURL + ". On that PC, open LM Studio, turn on the server in its Developer tab, and turn on Serve on Local Network")
+		}
 		p := lmsPath()
 		if p == "" {
 			s.set(func(t *SetupState) { t.Need = "install" })
@@ -368,11 +413,20 @@ func (s *Setup) run(ctx context.Context, l LM) error {
 			return fmt.Errorf("couldn't start LM Studio's server. Open LM Studio, turn on the server in its Developer tab, then try again. %s", m)
 		}
 	}
+	s.set(func(t *SetupState) { t.link = st.Auth })
 	if st.Error != "" {
 		return errors.New(st.Error)
 	}
-	if !st.HasRec {
-		s.set(func(t *SetupState) { t.Step, t.Pct = "Downloading "+recName, 0 })
+	have := func(st LMStatus) (Model, bool) {
+		for _, m := range st.Models {
+			if o.is(m.Key) {
+				return m, true
+			}
+		}
+		return Model{}, false
+	}
+	if _, ok := have(st); !ok || quant != "" {
+		s.set(func(t *SetupState) { t.Step, t.Pct = "Downloading "+o.Name, 0 })
 		type job struct {
 			ID    string  `json:"job_id"`
 			St    string  `json:"status"`
@@ -381,10 +435,14 @@ func (s *Setup) run(ctx context.Context, l LM) error {
 			Speed float64 `json:"bytes_per_second"`
 		}
 		var j job
-		if err := l.do(ctx, "POST", "/api/v1/models/download", map[string]any{"model": recModel}, &j); err != nil {
+		ask := map[string]any{"model": o.ID}
+		if quant != "" {
+			ask["quantization"] = quant
+		}
+		if err := l.do(ctx, "POST", "/api/v1/models/download", ask, &j); err != nil {
 			var e *lmErr
 			if errors.As(err, &e) && e.code == 404 {
-				return errors.New("this LM Studio is too old to download models from here. Update it, or search for \"" + recModel + "\" inside LM Studio")
+				return errors.New("this LM Studio is too old to download models from here. Update it, or search for \"" + o.Name + "\" inside LM Studio")
 			}
 			return err
 		}
@@ -409,7 +467,7 @@ func (s *Setup) run(ctx context.Context, l LM) error {
 			}
 			j = n
 			s.set(func(t *SetupState) {
-				t.Step = "Downloading " + recName
+				t.Step = "Downloading " + o.Name
 				if j.St == "paused" {
 					t.Step = "Download paused in LM Studio"
 				}
@@ -426,12 +484,10 @@ func (s *Setup) run(ctx context.Context, l LM) error {
 	key := ""
 	for i := 0; i < 15; i++ {
 		st = l.status(ctx)
-		for _, m := range st.Models {
-			if m.Rec {
-				key = m.Key
-				if m.Loaded {
-					return useModel(key)
-				}
+		if m, ok := have(st); ok {
+			key = m.Key
+			if m.Loaded {
+				return useModel(key)
 			}
 		}
 		if key != "" {
@@ -442,7 +498,7 @@ func (s *Setup) run(ctx context.Context, l LM) error {
 	if key == "" {
 		return errors.New("the download finished, but LM Studio isn't listing the model. Restart LM Studio and try again")
 	}
-	s.set(func(t *SetupState) { t.Step, t.Pct = "Loading "+recName, -1 })
+	s.set(func(t *SetupState) { t.Step, t.Pct = "Loading "+o.Name, -1 })
 	if err := l.load(ctx, key); err != nil {
 		return err
 	}
@@ -471,6 +527,85 @@ func linkChat() error {
 		return errors.New("LM Studio's folder isn't on this PC yet. Install LM Studio and open it once first")
 	}
 	return linkInto(p, "LM Studio")
+}
+
+// Check is how a test of the connection went, one line for each step.
+type Check struct {
+	OK    bool        `json:"ok"`
+	Steps []CheckStep `json:"steps"`
+}
+type CheckStep struct {
+	OK   bool   `json:"ok"`
+	Text string `json:"text"`
+}
+
+// check tries the address, the token and the model, and says in plain words what is wrong.
+func (l LM) check(ctx context.Context) Check {
+	c := Check{}
+	good := func(f string, a ...any) { c.Steps = append(c.Steps, CheckStep{true, fmt.Sprintf(f, a...)}) }
+	bad := func(f string, a ...any) Check {
+		c.Steps = append(c.Steps, CheckStep{false, fmt.Sprintf(f, a...)})
+		return c
+	}
+	where := "this PC"
+	if !l.mine() {
+		where = "the PC at " + strings.TrimPrefix(strings.TrimPrefix(l.S.LMURL, "http://"), "https://")
+	}
+	t, stop := context.WithTimeout(ctx, 6*time.Second)
+	err := l.do(t, "GET", "/v1/models", nil, nil)
+	stop()
+	var no *net.DNSError
+	switch {
+	case err == nil || errors.Is(err, errAuth) || errors.As(err, new(*lmErr)):
+		good("LM Studio answers on %s", where)
+	case errors.As(err, &no):
+		return bad("There's no PC called %s on your network. Use its number, such as http://192.168.1.48:1234", no.Name)
+	case errors.Is(err, context.DeadlineExceeded) && !l.mine():
+		return bad("No answer from %s. Check that it's on, that Serve on Local Network is on in LM Studio's Developer tab, and that Windows Firewall there lets LM Studio through", where)
+	case !l.mine():
+		return bad("%s is there, but LM Studio isn't listening on it. Open LM Studio on it, start the server in the Developer tab, and turn on Serve on Local Network", strings.ToUpper(where[:1])+where[1:])
+	default:
+		return bad("LM Studio isn't listening at %s. Open LM Studio and start the server in its Developer tab, and check that the number after the last colon matches", l.S.LMURL)
+	}
+	if err != nil && errors.Is(err, errAuth) {
+		return bad("%s", err)
+	}
+	if l.S.LMToken != "" {
+		good("The API token works")
+	}
+	st := l.status(ctx)
+	if st.Error != "" {
+		return bad("%s", st.Error)
+	}
+	if st.Use == "" {
+		return bad("LM Studio has no model yet. Download one from the list below")
+	}
+	name := st.Use
+	for _, m := range st.Models {
+		if m.Key == st.Use {
+			name = m.Name
+		}
+	}
+	id, err := l.ready(ctx, func(string) {})
+	if err != nil {
+		return bad("%s couldn't be loaded. %s", name, err)
+	}
+	began := time.Now()
+	t, stop = context.WithTimeout(ctx, 3*time.Minute)
+	defer stop()
+	var r struct {
+		Choices []any `json:"choices"`
+	}
+	err = l.do(t, "POST", "/v1/chat/completions", map[string]any{"model": id, "max_tokens": 40, "stream": false, "messages": []any{map[string]any{"role": "user", "content": "Reply with the word ready."}}}, &r)
+	if err != nil {
+		return bad("%s didn't answer. %s", name, err)
+	}
+	if len(r.Choices) == 0 {
+		return bad("%s sent back an empty answer. Load it again in LM Studio, or pick another model", name)
+	}
+	good("%s answered in %.1f seconds, so Ask AI is ready", name, time.Since(began).Seconds())
+	c.OK = true
+	return c
 }
 
 // ready finds the model to use, loading it if it has to.

@@ -1,8 +1,10 @@
 import { tidyCareer } from './career.js';
 import { tidyScreen } from './screens.js';
 import { tidyStory } from './story.js';
+import { LENS, tidyLens } from './prefs.js';
+import { tidyStyle } from './people.js';
 import { KIND_NAMES, SEASONS, CLIMATES } from './climate.js';
-export { KIND_NAMES, SEASONS, CLIMATES };
+export { KIND_NAMES, SEASONS, CLIMATES, LENS };
 // What a game is made of. The editor, the game player, the AI helper and the guide all read these lists.
 
 export const FORMAT = 1;
@@ -42,8 +44,8 @@ export const DEFAULTS = {
   car: { kind: 'car', model: 'lib/muscle.glb', turn: 0, paint: '', power: 420, weight: 1500, grip: 1, drive: 'rear', assist: .7, nitro: 3, driver: 'none', gears: '', brain: 'race', skill: .8, road: '', tough: 1, lights: false },
   startree: { kind: 'startree', physics: 'fixed' },
   trafficlight: { kind: 'trafficlight', physics: 'falls', weight: 130 },
-  player: { kind: 'player', model: 'lib/man.glb', view: 'third', speed: 5.5, jump: 1.3, gun: false, health: 100 },
-  person: { kind: 'person', model: 'lib/thug.glb', mind: 'wander', speed: 3, health: 50, damage: 10 },
+  player: { kind: 'player', model: 'lib/man.glb', view: 'third', speed: 5.5, jump: 1.3, gun: false, health: 100, style: {} },
+  person: { kind: 'person', model: 'lib/thug.glb', mind: 'wander', speed: 3, health: 50, damage: 10, style: {} },
   road: { kind: 'road', points: [[-30, 0, 0], [0, 0, 0], [30, 0, 0]], width: 11, loop: false, surface: 'asphalt', lines: true, curbs: true, walls: 'none', bank: 0, worn: .7 },
   terrain: { kind: 'terrain', size: [240, 0, 240], res: 97, hills: 8, seed: 1, color: '#5d7a3c', rock: '#7b756a', top: '#d9dde0', heights: '' },
   water: { kind: 'water', size: [40, 1, 40], color: '#1d5c70', physics: 'none' },
@@ -168,6 +170,7 @@ export const ACTIONS = {
   skip: { label: 'Let time pass', f: [num('hours', '', .25, 240, .25, 8, 'hours'), num('seconds', 'in', .5, 60, .5, 3, 'seconds')] },
   daylength: { label: 'Make a day last', f: [num('minutes', '', 0, 240, 1, 12, 'minutes')] },
   season: { label: 'Change the season', f: [pick('name', 'to', SEASONS, 'winter')] },
+  lens: { label: 'Camera effect', f: [pick('name', '', LENS, 'vignette'), num('amount', 'at', 0, 100, 5, 60, '%')] },
   wind: { label: 'Set the wind', f: [num('mph', 'to', 0, 100, 1, 30, 'mph'), pick('from', 'from', WINDS, '')] },
   slowmo: { label: 'Slow motion', f: [num('speed', 'speed', .1, 1, .05, .3), num('seconds', 'for', .2, 20, .1, 2, 'seconds')] },
   scene: { label: 'Go to scene', f: [{ key: 'name', label: '', type: 'scene', def: '' }] },
@@ -191,20 +194,20 @@ export const defaultsOf = (def, base = {}) => { const o = { ...base }; for (cons
 export function make(partial) { // fills in everything an object needs
   const kind = DEFAULTS[partial.kind] ? partial.kind : 'box';
   const o = { id: uid(), name: KIND_LABEL[kind], pos: [0, 0, 0], rot: [0, 0, 0], ...clone(DEFAULTS[kind]), ...clone(partial), kind };
-  o.abilities ||= []; o.rules ||= []; o.script ||= '';
+  if (kind === 'player' || kind === 'person') o.style = tidyStyle(o.style); o.abilities ||= []; o.rules ||= []; o.script ||= '';
   for (const a of o.abilities) if (ABILITIES[a.type]) Object.assign(a, defaultsOf(ABILITIES[a.type], a));
   for (const q of o.rules) { q.when ||= { type: 'start' }; if (EVENTS[q.when.type]) q.when = defaultsOf(EVENTS[q.when.type], q.when); q.do = (q.do || []).map(a => ACTIONS[a.type] ? defaultsOf(ACTIONS[a.type], a) : a); }
   return o;
 }
 export const newWorld = () => ({ time: 'day', ground: 'grass', haze: .25, gravity: 9.8, mode: 'free', laps: 3, goal: 10, limit: 120, road: '', countdown: true, intro: '', music: '', weather: 'clear', cycle: 0, hour: 9, climate: 'mild', season: 'spring', seasonDays: 0, wind: -1, windFrom: '', pattern: 0, carry: false, traffic: 0, walkers: 0, signals: true, police: false, busted: 'fine', distance: 'quarter', tree: 'sportsman', burnout: true, staging: true, story: '', crash: 'full' });
 export const newScene = (name = 'Scene 1') => ({ id: uid(), name, world: newWorld(), objects: [] });
-export const newProject = name => ({ format: FORMAT, name, scenes: [newScene()], start: 0, numbers: { score: 0 }, hud: { score: false, health: false, map: true, dials: true, clock: false }, view: 'chase', gears: 'auto', look: 'none', icon: '', announcer: false, screens: [], stories: [], career: { on: false } });
+export const newProject = name => ({ format: FORMAT, name, scenes: [newScene()], start: 0, numbers: { score: 0 }, hud: { score: false, health: false, map: true, dials: true, clock: false }, view: 'chase', gears: 'auto', look: 'none', lens: { vignette: .2, dof: 0, blur: .3, grain: 0, fringe: 0, adapt: 0 }, icon: '', announcer: false, screens: [], stories: [], career: { on: false } });
 export function tidyProject(p) { // makes an older or hand-written file safe to open
   p.format = FORMAT; p.name = String(p.name || 'My game').slice(0, 60);
   p.scenes = (Array.isArray(p.scenes) && p.scenes.length ? p.scenes : [newScene()]).map((s, i) => ({ id: s.id || uid(), name: s.name || `Scene ${i + 1}`, world: { ...newWorld(), ...s.world }, objects: (s.objects || []).filter(o => o && DEFAULTS[o.kind]).map(make) }));
   for (const s of p.scenes) { const seen = new Set(); for (const o of s.objects) { if (seen.has(o.id)) o.id = uid(); seen.add(o.id); } }
   p.start = Math.min(Math.max(0, p.start | 0), p.scenes.length - 1);
-  p.numbers = { score: 0, ...p.numbers }; p.hud = { score: false, health: false, map: true, dials: true, ...p.hud }; p.gears ||= 'auto'; p.look ||= 'none'; p.icon ||= ''; p.announcer = !!p.announcer;
+  p.numbers = { score: 0, ...p.numbers }; p.hud = { score: false, health: false, map: true, dials: true, ...p.hud }; p.gears ||= 'auto'; p.look ||= 'none'; p.lens = tidyLens(p.lens); p.icon ||= ''; p.announcer = !!p.announcer;
   p.career = tidyCareer(p.career); p.screens = (Array.isArray(p.screens) ? p.screens : []).map(tidyScreen); p.stories = (Array.isArray(p.stories) ? p.stories : []).map(tidyStory);
   return p;
 }

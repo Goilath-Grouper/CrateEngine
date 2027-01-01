@@ -1,3 +1,19 @@
+## 1.5.0
+
+Better skin, camera effects, a full settings menu, and a list of AI models to download. Your games carry over.
+- **Skin**: softer light, real color in cheeks, nose and ears, finer texture, and eyes and lips with more life. Everyone in your games gets it.
+- **Make people your own**: 10 skin tones or any color, undertone, rosy cheeks, freckles, stubble and sweat, plus hair, eyes, lips and clothes. Pick a person and look under Skin and face. Surprise me makes someone new.
+- **People in town** now all look different.
+- **Camera effects**: vignette, depth of field, motion blur, film grain, color fringes, and eyes that adjust to light. They are in the scene's settings, under The whole game. Rules and scripts can change them while you play.
+- **Upscaling**: draws fewer pixels and rebuilds the rest from earlier frames, for more speed. It works on any graphics card. Nvidia's DLSS itself can't run inside Crate Engine.
+- **HDR screens**: the sun, lights and sparks can shine brighter than white. Turn on HDR in Windows first.
+- **A settings menu in every game**: picture, smooth edges, shadows, field of view, camera shake, a volume for each kind of sound, mouse and controller speed, your own keys, mph or km/h, text size, help with color blindness, and more. Finished games remember it.
+- **Replays and photos** can blur the background.
+- **AI models to download**: Settings has a list that shows which ones suit your PC, each with a download button. It includes Qwen3 14B abliterated in four sizes, and you can paste any other model.
+- **Check** in Settings tests the address, the token and the model for Ask AI, and says what to fix.
+- Fixed: an old "wants an API token" message stayed on screen after the token worked. Spaces or quotes copied along with a token no longer matter.
+- Fixed: Ask AI said LM Studio wasn't running when something else was wrong.
+
 ## 1.4.0
 
 Real weather, and a clock that means something. Your games carry over.

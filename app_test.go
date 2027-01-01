@@ -3,9 +3,11 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -277,5 +279,104 @@ func TestShopFile(t *testing.T) {
 	os.WriteFile(p, make([]byte, 3<<20), 0644)
 	if isShop(p) || isShop("") || isShop(p+"x") {
 		t.Fatal("took something else")
+	}
+}
+
+func TestModels(t *testing.T) {
+	homeDir, dataDir = t.TempDir(), t.TempDir()
+	var jobs []map[string]any
+	token, keys := "good", []string{"qwen4-35b-a3b-uncensored"}
+	mux := http.NewServeMux()
+	guard := func(f http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") != "Bearer "+token {
+				http.Error(w, `{"error":"no"}`, 401)
+				return
+			}
+			f(w, r)
+		}
+	}
+	mux.HandleFunc("GET /v1/models", guard(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, `{"data":[]}`) }))
+	mux.HandleFunc("GET /api/v1/models", guard(func(w http.ResponseWriter, r *http.Request) {
+		l := []any{}
+		for _, k := range keys {
+			l = append(l, M{"type": "llm", "key": k, "display_name": k, "loaded_instances": []any{M{"id": k}}})
+		}
+		json.NewEncoder(w).Encode(M{"models": l})
+	}))
+	mux.HandleFunc("POST /api/v1/models/download", guard(func(w http.ResponseWriter, r *http.Request) {
+		var q map[string]any
+		json.NewDecoder(r.Body).Decode(&q)
+		jobs = append(jobs, q)
+		keys = append(keys, "huihui-ai_qwen3-14b-abliterated")
+		io.WriteString(w, `{"status":"completed","job_id":"a"}`)
+	}))
+	mux.HandleFunc("POST /v1/chat/completions", guard(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"choices":[{"message":{"content":"ready"}}]}`)
+	}))
+	s := httptest.NewServer(mux)
+	defer s.Close()
+	l := func(tok string) LM { return LM{Settings{LMURL: s.URL, LMToken: tok}} }
+	if c := l("").check(context.Background()); c.OK || !strings.Contains(c.Steps[1].Text, "wants an API token") {
+		t.Fatal(c)
+	}
+	if c := l("bad").check(context.Background()); c.OK || !strings.Contains(c.Steps[1].Text, "didn't accept") {
+		t.Fatal(c)
+	}
+	if c := l("good").check(context.Background()); !c.OK || len(c.Steps) != 3 {
+		t.Fatal(c)
+	}
+	if c := (LM{Settings{LMURL: "http://127.0.0.1:9"}}).check(context.Background()); c.OK || !strings.Contains(c.Steps[0].Text, "isn't listening") {
+		t.Fatal(c)
+	}
+	if cleanToken(" \"Bearer sk-lm-abc:1 23\"\n") != "sk-lm-abc:123" {
+		t.Fatal("token not cleaned")
+	}
+	o, q, err := wanted("https://huggingface.co/bartowski/huihui-ai_Qwen3-14B-abliterated-GGUF", "Q5_K_M")
+	if err != nil || q != "Q5_K_M" {
+		t.Fatal(o, q, err)
+	}
+	var su Setup
+	su.start(l(""), o, q) // a token that is missing, then put right
+	wait := func() {
+		for i := 0; i < 100 && su.get().Busy; i++ {
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	wait()
+	if su.get().Err == "" {
+		t.Fatal("should have failed")
+	}
+	su.forget(false)
+	if su.get().Err != "" {
+		t.Fatal("the old error stayed")
+	}
+	su.start(l("good"), o, q)
+	wait()
+	if x := su.get(); x.Err != "" || !x.Done || len(jobs) != 1 || jobs[0]["quantization"] != "Q5_K_M" || settings().Model != "huihui-ai_qwen3-14b-abliterated" {
+		t.Fatal(x, jobs, settings().Model)
+	}
+	for _, c := range []struct {
+		in, id, q string
+		ok        bool
+	}{{"qwen/qwen3.5-9b", "qwen/qwen3.5-9b", "", true}, {"https://huggingface.co/a/Some-Model-GGUF/blob/main/x.gguf?download=true", "https://huggingface.co/a/Some-Model-GGUF", "Q4_K_M", true}, {"foo/bar", "foo/bar", "", true}, {"https://evil.example/a/b", "", "", false}, {"rm -rf", "", "", false}} {
+		o, q, err := wanted(c.in, "")
+		if (err == nil) != c.ok || c.ok && (o.ID != c.id || q != c.q) {
+			t.Fatal(c, o, q, err)
+		}
+	}
+	for _, c := range []struct {
+		gpu, ram float64
+		name     string
+	}{{17.1, 34, "gpt-oss 20B"}, {25.7, 64, "Qwen 3.8 27B"}, {12.8, 32, "Gemma 4 12B"}, {8.6, 16, "Qwen 3.5 9B"}, {0, 16, "Qwen 3.5 4B"}, {0, 0, "Qwen 3.5 9B"}} {
+		if b := bestOffer(c.gpu, c.ram); b.Name != c.name {
+			t.Fatal(c, b.Name)
+		}
+	}
+	p := picks(LMStatus{Models: []Model{{Key: "qwen/qwen3-14b"}, {Key: "huihui-ai_qwen3-14b-abliterated"}}, Use: "qwen/qwen3-14b"}, 17.1, 34)
+	for _, x := range p.List {
+		if x.match == "qwen3-14b" && (!x.Use || x.Have != "qwen/qwen3-14b") || x.match == "qwen3-14b-abliterated" && (x.Use || x.Have == "") {
+			t.Fatal(x)
+		}
 	}
 }

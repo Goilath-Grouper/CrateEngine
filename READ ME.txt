@@ -73,6 +73,25 @@ Roads:       Wear and cracks sets how old they look
 Lights:      Casts shadows makes a lamp throw them
 Too slow?    Settings, Graphics. Low and Medium are lighter work.
 
+PEOPLE
+Pick a person or the player. Under Skin and face: skin tone, undertone,
+rosy cheeks, freckles, stubble, sweat, eyes and hair. Then their clothes.
+Look at the face brings the camera close. Surprise me makes someone new.
+
+CAMERA EFFECTS
+In the scene's settings, with nothing selected, under The whole game:
+vignette, depth of field, motion blur, film grain, color fringes, and
+eyes that adjust to light. Press Play to see them.
+Low graphics leaves them out, to stay fast.
+
+SETTINGS IN A GAME
+Esc, Settings. Players can change the picture, the camera, each kind of
+sound, the keys, and what is easier to see. The game remembers it.
+More speed:  Picture, Upscaling. Quality first, then Balanced.
+HDR:         turn on HDR in Windows, and it shows up under Picture.
+DLSS:        Nvidia's own can't run in Crate Engine. Upscaling does the
+             same kind of job on any graphics card.
+
 THE TABS AT THE TOP
 Scene       the 3D view. Add a scene offers 12 finished places.
 Screens     draw your own menus, shops and gauges
@@ -96,7 +115,11 @@ save there shows up in the Body Shop list on the left, ready to drag in.
 To hide the tab: Settings, untick Show the Body Shop tab.
 
 ASK AI
-It uses LM Studio on this PC. Settings can set it up for you.
+It uses LM Studio, on this PC or another one. Settings can set it up.
+Models to download, in Settings, shows which ones suit this PC.
+Not working? Press Check in Settings. It says what to fix.
+LM Studio on another PC: turn on its server and Serve on Local Network
+there, then type its address, like http://192.168.1.48:1234
 Without it, only short requests work, like: add 5 cones, make it night.
 
 CLAUDE

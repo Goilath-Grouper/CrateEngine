@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { body, style } from './people.js';
 import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { unpackHeights, packHeights } from './data.js';
 import { SunShadow } from './light.js';
@@ -170,7 +171,7 @@ export function loadModel(path) {
       if (!m.isMesh) return; m.castShadow = m.receiveShadow = true; if (m.isSkinnedMesh) m.frustumCulled = false;
       const leafy = /(^|\/)(tree|pine|palm|bush)\.glb$/.test(path); if (leafy) bend(m, s); for (const k of [].concat(m.material)) { if (leafy) swaying(k, /(tree|bush)\.glb$/.test(path)); if (k.transparent) { m.castShadow = false; k.depthWrite = false; } else k.shadowSide = THREE.DoubleSide; if (k.map) k.map.anisotropy = 8; if (k.alphaTest > 0) k.side = THREE.DoubleSide; }
     });
-    s.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(s); s.userData.box = b; s.userData.own = own; return s;
+    body(s); s.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(s); s.userData.box = b; s.userData.own = own; return s;
   }).catch(e => { models.delete(path); throw e; }));
   return models.get(path);
 }
@@ -221,7 +222,7 @@ export function build(o, { editor = false } = {}) {
   switch (o.kind) {
     case 'model': g.userData.ready = loadModel(o.model).then(s => { let rig = false; s.traverse(m => rig ||= m.isSkinnedMesh); const m = rig ? cloneRig(s) : s.clone(true), b = s.userData.box, k = new THREE.Group(); m.position.y = -b.min.y; k.add(m); k.scale.setScalar(o.scale || 1); k.rotation.y = (o.turn || 0) * rad; if (o.tint) m.traverse(q => { if (q.isMesh) { q.material = q.material.clone(); q.material.color.multiply(new THREE.Color(o.tint)); } }); g.add(k); g.userData.clips = s.userData.clips; g.userData.rig = m; }).catch(fail); break;
     case 'car': g.userData.ready = carModel(o).then(c => { g.add(c.body, ...c.wheels); g.userData.car = c; }).catch(fail); break;
-    case 'player': case 'person': g.userData.ready = loadModel(o.model).then(s => { const m = cloneRig(s); m.position.y = -s.userData.box.min.y; const k = new THREE.Group(); k.rotation.y = (o.turn || 0) * rad; k.add(m); g.add(k); g.userData.rig = m; g.userData.clips = s.userData.clips; if (editor) relax(m); }).catch(fail); if (editor && o.kind === 'player') { const r = new THREE.Mesh(new THREE.RingGeometry(.45, .55, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#19c2b0' })); r.position.y = .03; r.userData.ghost = true; g.add(r); } break;
+    case 'player': case 'person': g.userData.ready = loadModel(o.model).then(s => { const m = cloneRig(s); m.position.y = -s.userData.box.min.y; const k = new THREE.Group(); k.rotation.y = (o.turn || 0) * rad; k.add(m); g.add(k); style(m, o.style); g.userData.rig = m; g.userData.clips = s.userData.clips; if (editor) relax(m); }).catch(fail); if (editor && o.kind === 'player') { const r = new THREE.Mesh(new THREE.RingGeometry(.45, .55, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#19c2b0' })); r.position.y = .03; r.userData.ghost = true; g.add(r); } break;
     case 'startree': startTree(g); break; case 'trafficlight': trafficLight(g); break;
     case 'road': { const m = buildRoad(o); g.add(m); g.userData.path = m.userData.path; break; }
     case 'terrain': g.add(buildTerrain(o)); break;

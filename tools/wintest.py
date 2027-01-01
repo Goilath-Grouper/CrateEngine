@@ -65,10 +65,12 @@ def finished(): # with the editor still open, as when someone presses Make the .
     p = subprocess.Popen([g], env=env); time.sleep(20); shot('3-game-start'); keys(p.pid, '{ENTER}'); time.sleep(25); shot('4-game-playing'); assert p.poll() is None, 'it closed by itself'; p.kill()
 def newer(): # the parts that came with 1.1, through the same door Claude uses
     e, t = tool('new_game', name='Big one', start_from='blank'); assert not e, t
-    e, t = tool('change_game', changes=[{'do': 'add', 'what': 'player', 'x': 0}, {'do': 'add', 'what': 'mechanic', 'name': 'Walt', 'x': 3}, {'do': 'rule', 'name': 'Walt', 'when': {'type': 'use', 'text': 'Talk'}, 'actions': [{'type': 'story', 'name': 'Hello'}]},
+    e, t = tool('change_game', changes=[{'do': 'add', 'what': 'player', 'x': 0}, {'do': 'add', 'what': 'mechanic', 'name': 'Walt', 'x': 3, 'set': {'skin': 'brown', 'hair': 'ginger', 'freckles': .6}}, {'do': 'game', 'set': {'vignette': .5, 'dof': .5, 'blur': .4}}, {'do': 'rule', 'name': 'Walt', 'when': {'type': 'use', 'text': 'Talk'}, 'actions': [{'type': 'story', 'name': 'Hello'}]},
         {'do': 'story', 'name': 'Hello', 'steps': [{'type': 'talk', 'who': 'Walt', 'text': 'You again'}, {'type': 'ask', 'text': 'Well?', 'options': ['Race me', 'Bye']}]}, {'do': 'screen', 'name': 'Shop', 'when': 'none', 'items': [{'type': 'button', 'x': 100, 'y': 100, 'w': 300, 'h': 90, 'text': 'Close', 'actions': ['play']}]},
         {'do': 'scene', 'name': 'Downtown', 'start_from': 'city'}, {'do': 'world', 'in': 'Downtown', 'set': {'weather': 'storm', 'police': True}}, {'do': 'career', 'set': {'cash': 900}}]); assert not e and 'career' in t, t
     e, t = tool('look'); assert 'Downtown' in t and 'Hello (2 steps)' in t and 'Career on' in t, t[:600]; time.sleep(4); shot('8-new'); e, t = tool('test_game', seconds=4, keys=['w']); assert not e and 'No errors.' in t, t[:300]
+def models(): # the list of models, this PC's memory, and the check when LM Studio isn't there
+    r = call('lm/models'); print('  graphics memory', r['gpu'], 'GB, memory', r['ram'], 'GB, best', [o['name'] for o in r['list'] if o['best']]); assert len(r['list']) == 8 and r['ram'] > 3 and any('abliterated' in o['name'] for o in r['list']); c = call('lm/check', {}, 60); print(' ', c); assert not c['ok'] and 'listening' in c['steps'][0]['text']
 def script(): # the same from a command line
     t = time.time(); f = open('export.txt', 'w'); p = subprocess.Popen([exe, '--export', 'Try race'], env={**env, 'CRATE_TRACE': '1'}, stdout=f, stderr=f); 
     try: p.wait(150)
@@ -87,7 +89,7 @@ def uninstall():
 part('install', install); part('window', window)
 for k in ['race', 'drag', 'stunt', 'derby', 'getaway', 'coins', 'shootout']: part('game ' + k, lambda: game(k))
 for k in ['ladder', 'city', 'rally', 'grudge', 'duel', 'yard', 'seasons']: part('bigger ' + k, lambda: game(k))
-part('newer things', newer)
+part('newer things', newer); part('models', models)
 part('finished game', finished); part('export from a script', script); part('update by itself', update); part('close', close); part('byhand, the installer', byhand)
 part('LM Studio', lmstudio)
 part('uninstall', uninstall); subprocess.run(['taskkill', '/F', '/IM', 'CrateEngine.exe'], capture_output=True); subprocess.run(['taskkill', '/F', '/IM', 'msedgewebview2.exe'], capture_output=True)

@@ -33,3 +33,8 @@ func edgeOrNothing(string)           {}
 func holdName(string)                {}
 func setIcon(string, [][]byte) error { return errors.New("only on Windows") }
 func pickFile(_, _, _ string) string { return os.Getenv("CRATE_PICK") }
+
+func memoryGB() (gpu, ram float64) { // the tests say what PC this is
+	fmt.Sscanf(os.Getenv("CRATE_MEMORY"), "%f,%f", &gpu, &ram)
+	return
+}
