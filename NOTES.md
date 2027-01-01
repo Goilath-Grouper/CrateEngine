@@ -1,3 +1,7 @@
+## 1.3.1
+
+- Snow on a road leaves the wheel tracks and the painted lines showing, so you can see where you're going.
+
 ## 1.3.0
 
 Better shadows and textures. Your games carry over and look different right away.

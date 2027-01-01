@@ -71,7 +71,7 @@ export const AIR = { value: new THREE.Vector4(0, 0, 0, 0) }; // time, how hard i
 const PARS = `uniform vec4 sfA;uniform vec4 sfW;uniform vec4 sfR;uniform vec4 sfAir;uniform float sfG;
 float sfH(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float sfV(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(sfH(i),sfH(i+vec2(1,0)),f.x),mix(sfH(i+vec2(0,1)),sfH(i+vec2(1,1)),f.x),f.y);}
-vec2 sfO,sfP,sfX,sfY,sfF=vec2(1);float sfM=0.;vec4 sfN;float sfPud=0.,sfSnow=0.,sfWet=0.,sfDry=0.;
+float sfTrk=0.;vec2 sfO,sfP,sfX,sfY,sfF=vec2(1);float sfM=0.;vec4 sfN;float sfPud=0.,sfSnow=0.,sfWet=0.,sfDry=0.;
 vec4 sfT(sampler2D t,vec2 u){
 #ifdef SF_LOW
 return texture2D(t,u);
@@ -106,7 +106,7 @@ n;
 sfV(vec2(x*7.,y*3.));
 #endif
 
-    if(sfR.y<1.5){ float L=2.*W/max(1.,floor(2.*W/3.5+.5)),l=(fract((x+W)/L)-.5)*L,c=abs(l)-.82,k=exp(-c*c/.12)*(.55+.6*n);
+    if(sfR.y<1.5){ float L=2.*W/max(1.,floor(2.*W/3.5+.5)),l=(fract((x+W)/L)-.5)*L,c=abs(l)-.82,k=exp(-c*c/.12)*(.55+.6*n);sfTrk=.3+.62*exp(-c*c/.14)*(.7+.5*n);
       diffuseColor.rgb*=1.-.17*k;sfN.a-=.07*k;
 #ifndef SF_LOW
 diffuseColor.rgb*=1.-.13*exp(-l*l/.1)*sfV(vec2(3.,y*.08))*(.5+f*.7);
@@ -122,8 +122,8 @@ diffuseColor.rgb*=1.-.13*exp(-l*l/.1)*sfV(vec2(3.,y*.08))*(.5+f*.7);
       vec2 pc=vec2(floor((x+W)/L),floor(y/9.)),pq=vec2(fract((x+W)/L),fract(y/9.));if(sfH(pc+2.)>.9){float z=1.5+2.5*sfH(pc+4.);vec2 a=abs(pq-vec2(.5,.5))*vec2(L,9.)-vec2(L*.36,z);float t=max(a.x,a.y)+(f-.5)*.04;diffuseColor.rgb*=1.-(.2*smoothstep(.02,-.02,t)+.3*smoothstep(.045,0.,abs(t)))*sfR.z;}
 #endif
     } else if(sfR.y<2.5){ float c=abs(abs(x)-.85),k=smoothstep(.55,.1,c+(n-.5)*.35);diffuseColor.rgb*=1.-.2*k;sfN.a-=.03*k;float d=smoothstep(1.1,.1,e+(f-.5)*.8);diffuseColor.rgb*=1.+.16*d+.1*smoothstep(.5,.1,abs(x)+(n-.5)*.4); } }
-  sfWet=sfW.x*mix(.5,1.,up);if(sfW.x>0.){ float lum=dot(s.rgb,vec3(.33)),z=sfV(w*.21+17.)*.62+sfV(w*.83+2.)*.38;sfPud=smoothstep(.0,.07,z-(1.02-sfW.x*.5)-(1.-sfW.z)*.34-lum*.05)*smoothstep(.93,.985,up);diffuseColor.rgb*=1.-.45*sfWet*(1.-.25*sfPud);diffuseColor.rgb*=1.-.3*sfPud; }
-  if(sfW.y>0.){ float z=sfV(w*.5)*.45+sfV(w*2.3+4.)*.35+sfV(w*9.)*.2;sfSnow=smoothstep(0.,.16,sfW.y*1.35*smoothstep(.45,.85,up)-z*.95);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.89,.93)*(.93+.1*z),sfSnow); }
+  if(sfR.y>8.)sfTrk=.93;sfWet=sfW.x*mix(.5,1.,up);if(sfW.x>0.){ float lum=dot(s.rgb,vec3(.33)),z=sfV(w*.21+17.)*.62+sfV(w*.83+2.)*.38;sfPud=smoothstep(.0,.07,z-(1.02-sfW.x*.5)-(1.-sfW.z)*.34-lum*.05)*smoothstep(.93,.985,up);diffuseColor.rgb*=1.-.45*sfWet*(1.-.25*sfPud);diffuseColor.rgb*=1.-.3*sfPud; }
+  if(sfW.y>0.){ float z=sfV(w*.5)*.45+sfV(w*2.3+4.)*.35+sfV(w*9.)*.2;sfSnow=smoothstep(0.,.16,sfW.y*(1.35-sfTrk)*smoothstep(.45,.85,up)-z*.95);if(sfTrk>0.)sfSnow*=.86;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.89,.93)*(.93+.1*z),sfSnow); }
 }
 #endif
 `, ROUGH = `

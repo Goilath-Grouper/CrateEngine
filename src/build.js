@@ -110,7 +110,7 @@ export function buildRoad(o) {
   const top = material({ color: ROADCOL[o.surface] || ROADCOL.asphalt, texture: tex, finish: o.surface === 'ice' ? 'satin' : 'matte' }, { road: [W, o.surface === 'asphalt' ? 1 : o.surface === 'dirt' || o.surface === 'gravel' ? 2 : 3, o.worn ?? 1] });
   if (o.surface === 'asphalt') top.roughness = .82;
   strip([[-W - .6, -.7], [-W, 0], [-W / 2, 0], [0, 0], [W / 2, 0], [W, 0], [W + .6, -.7]], top, { solid: true });
-  const flat = (c, r = .7) => { const m = material({ color: c, texture: 'paint', finish: 'matte' }); m.roughness = r; m.color.multiplyScalar(.95); m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; return m; };
+  const flat = (c, r = .7) => { const m = material({ color: c, texture: 'paint', finish: 'matte' }, { road: [0, 9, 0] }); m.roughness = r; m.color.multiplyScalar(.95); m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; return m; };
   if (o.lines) { const w = flat('#e4e1d5'); strip([[-W + .55, .012], [-W + .7, .012]], w); strip([[W - .7, .012], [W - .55, .012]], w); strip([[-.08, .012], [.08, .012]], flat('#e4b63a'), { every: 3 }); }
   if (o.curbs) for (const s of [-1, 1]) { const a = s * (W - .5), b = s * W, p = [[Math.min(a, b), .015], [Math.max(a, b), .015]]; strip(p, flat('#e9e7df'), {}); strip(p.map(([x, y]) => [x, y + .004]), flat('#b5322a'), { every: 1.5 }); }
   if (o.walls !== 'none') for (const s of [-1, 1]) {
