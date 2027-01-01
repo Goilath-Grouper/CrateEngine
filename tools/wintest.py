@@ -45,6 +45,9 @@ def part(name, f):
 def install():
     r = subprocess.run([setup, '/S', '/NOLM'], env=env, timeout=300); assert r.returncode == 0, r.returncode; assert os.path.exists(exe) and os.path.exists(lnk); print('  installed', ver(), sorted(os.listdir(where)))
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Uninstall\CrateEngine') as k: assert winreg.QueryValueEx(k, 'DisplayVersion')[0] == ver()
+def png(w, rgb): # a plain square, to see whether a finished game takes it as its icon
+    import zlib, struct; k = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d)); return base64.b64encode(b'\x89PNG\r\n\x1a\n' + k(b'IHDR', struct.pack('>IIBBBBB', w, w, 8, 6, 0, 0, 0)) + k(b'IDAT', zlib.compress((b'\0' + bytes([*rgb, 255]) * w) * w)) + k(b'IEND', b'')).decode()
+ICON = [png(w, (12, 200, 34)) for w in (16, 32, 48, 256)]
 m = None; q = queue.Queue(); n = 0
 def tool(tool_, **a):
     global n; n += 1; m.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': n, 'method': 'tools/call', 'params': {'name': tool_, 'arguments': a}}) + '\n'); m.stdin.flush(); r = json.loads(q.get(timeout=170))['result']; t = r['content'][0]['text']; print('  --', tool_, a.get('name', ''), t[:330].replace('\n', ' / ')); return r['isError'], t
@@ -53,13 +56,19 @@ def window():
     m = subprocess.Popen([exe, '--mcp'], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8'); threading.Thread(target=lambda: [q.put(l) for l in m.stdout], daemon=True).start()
 def game(k):
     e, t = tool('new_game', name='Try ' + k, start_from=k); assert not e, t; time.sleep(3)
-    if k in ('race', 'derby'): shot('2-' + k)
+    if k in ('race', 'derby', 'ladder', 'city'): shot('2-' + k)
     e, t = tool('test_game', seconds=6, keys=['w']); assert not e and 'No errors.' in t, t[:300]
 def finished(): # with the editor still open, as when someone presses Make the .exe
     if not os.path.exists(os.path.join(home, 'home', 'Projects', 'Try race')): tool('new_game', name='Try race', start_from='race'); time.sleep(4)
-    call('project/save', {'id': 'Try race', 'project': call('project?id=Try%20race')}); t = time.time(); r = call('export', {'id': 'Try race'}, 200); g = r['path']; print('  made', g, r['size'], 'bytes in', round(time.time() - t, 1), 'seconds'); t = time.time(); v = subprocess.run([g, '--version'], capture_output=True, text=True, timeout=200).stdout.strip(); print('  first start took', round(time.time() - t, 1), v)
+    call('project/save', {'id': 'Try race', 'project': call('project?id=Try%20race')}); t = time.time(); r = call('export', {'id': 'Try race', 'icon': ICON}, 200); g = r['path']; print('  made', g, r['size'], 'bytes in', round(time.time() - t, 1), 'seconds'); t = time.time(); v = subprocess.run([g, '--version'], capture_output=True, text=True, timeout=200).stdout.strip(); print('  first start took', round(time.time() - t, 1), v); c = ps("Add-Type -A System.Drawing;$i=[Drawing.Icon]::ExtractAssociatedIcon('%s').ToBitmap();$i.GetPixel(16,16).ToString()" % g); print('  the middle of its icon is', c.strip()); assert 'R=12, G=200, B=34' in c, 'the icon did not change'
     d = os.path.join(home, 'Crate Engine games', 'Try race'); os.makedirs(d, exist_ok=True); open(os.path.join(d, 'save.json'), 'w').write('{"pref":{"quality":"low"}}') # there's no graphics card here
     p = subprocess.Popen([g], env=env); time.sleep(20); shot('3-game-start'); keys(p.pid, '{ENTER}'); time.sleep(25); shot('4-game-playing'); assert p.poll() is None, 'it closed by itself'; p.kill()
+def newer(): # the parts that came with 1.1, through the same door Claude uses
+    e, t = tool('new_game', name='Big one', start_from='blank'); assert not e, t
+    e, t = tool('change_game', changes=[{'do': 'add', 'what': 'player', 'x': 0}, {'do': 'add', 'what': 'mechanic', 'name': 'Walt', 'x': 3}, {'do': 'rule', 'name': 'Walt', 'when': {'type': 'use', 'text': 'Talk'}, 'actions': [{'type': 'story', 'name': 'Hello'}]},
+        {'do': 'story', 'name': 'Hello', 'steps': [{'type': 'talk', 'who': 'Walt', 'text': 'You again'}, {'type': 'ask', 'text': 'Well?', 'options': ['Race me', 'Bye']}]}, {'do': 'screen', 'name': 'Shop', 'when': 'none', 'items': [{'type': 'button', 'x': 100, 'y': 100, 'w': 300, 'h': 90, 'text': 'Close', 'actions': ['play']}]},
+        {'do': 'scene', 'name': 'Downtown', 'start_from': 'city'}, {'do': 'world', 'in': 'Downtown', 'set': {'weather': 'storm', 'police': True}}, {'do': 'career', 'set': {'cash': 900}}]); assert not e and 'career' in t, t
+    e, t = tool('look'); assert 'Downtown' in t and 'Hello (2 steps)' in t and 'Career on' in t, t[:600]; time.sleep(4); shot('8-new'); e, t = tool('test_game', seconds=4, keys=['w']); assert not e and 'No errors.' in t, t[:300]
 def script(): # the same from a command line
     t = time.time(); f = open('export.txt', 'w'); p = subprocess.Popen([exe, '--export', 'Try race'], env={**env, 'CRATE_TRACE': '1'}, stdout=f, stderr=f); 
     try: p.wait(150)
@@ -77,6 +86,8 @@ def uninstall():
     subprocess.run([os.path.join(where, 'Uninstall.exe'), '/S'], env=env); until(lambda: not os.path.exists(exe) and not os.path.exists(lnk), 60, 'it to go away'); assert os.path.exists(os.path.join(home, 'home', 'Projects', 'Try race', 'project.json')), 'it deleted a game'
 part('install', install); part('window', window)
 for k in ['race', 'drag', 'stunt', 'derby', 'getaway', 'coins', 'shootout']: part('game ' + k, lambda: game(k))
+for k in ['ladder', 'city', 'rally', 'grudge', 'duel']: part('bigger ' + k, lambda: game(k))
+part('newer things', newer)
 part('finished game', finished); part('export from a script', script); part('update by itself', update); part('close', close); part('byhand, the installer', byhand)
 part('LM Studio', lmstudio)
 part('uninstall', uninstall); subprocess.run(['taskkill', '/F', '/IM', 'CrateEngine.exe'], capture_output=True); subprocess.run(['taskkill', '/F', '/IM', 'msedgewebview2.exe'], capture_output=True)
