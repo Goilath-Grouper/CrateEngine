@@ -17,12 +17,13 @@ export class Car {
     body.setAdditionalMassProperties(m, { x: 0, y: cy, z: 0 }, { x: m / 12 * (H * H + W * W) * 1.15, y: m / 12 * (L * L + W * W) * .95, z: m / 12 * (L * L + H * H) }, { x: 0, y: 0, z: 0, w: 1 }, true);
     this.wheels = parts.wheels.map(n => { const p = n.position, front = p.x > 0; n.rotation.order = 'YXZ'; return { n, r: n.userData.r, w: n.userData.w, at: p.clone(), front, left: p.z < 0, w_: 0, spin: 0, comp: 0, slip: 0, N: 0, on: false, steer: 0, drive: o.drive === 'all' || (o.drive === 'front') === front }; });
     this.base = Math.abs(this.wheels[0].at.x - this.wheels[2].at.x) || 2.6; this.sag = .085; this.droop = .13; this.k = m * 9.8 / 4 / this.sag; this.c = 2 * Math.sqrt(this.k * m / 4);
-    this.nDrive = this.wheels.filter(w => w.drive).length; this.tq = o.power * 745.7 / (5600 * Math.PI / 30) / 1.1;
+    const sp = this.sp = o.sp || {}; this.red = sp.redline || REDLINE; const rk = this.rk = this.red / REDLINE, wide = sp.spread || 1; this.G = G.map((g, i) => i ? g * (1 + (1 / wide - 1) * i / 5) : g * (sp.first || 1)); this.final = FINAL * (sp.final || 1); this.shiftT = sp.shiftTime || .16; this.bite = sp.bite || 1; this.warm = 1; this.temp = 82; this.hot = 0; this.hold = false; this.clutch = false; this.kick = 0; // hold: kept still on the line; clutch: the engine turns free
+    this.nDrive = this.wheels.filter(w => w.drive).length; this.tq = o.power * 745.7 / (5600 * rk * Math.PI / 30) / 1.1;
     this.gear = 1; this.rpm = IDLE; this.steer = 0; this.shift = 0; this.load = 0; this.nitro = o.nitro; this.damage = 0; this.dead = false; this.in = { gas: 0, brake: 0, steer: 0, hand: 0, nitro: 0 }; this.flip = 0; this.stuck = 0; this.back = 0; this.air = 0; this.boosted = 0; this.lastHit = -9;
     this.p = new V(); this.q = new THREE.Quaternion(); this.v = new V(); this.f = new V(); this.u = new V(); this.s = new V(); this.speed = 0; this.surface = 'normal'; this.lane = (Math.random() - .5) * .5; this.mood = .94 + Math.random() * .1;
     if (o.lights) this.lamps();
   }
-  lamps() { const b = this.parts.box; for (const z of [-.6, .6]) { const l = new THREE.SpotLight('#ffedcc', 700, 75, .5, .6, 1.45); l.position.set(b.max.x - .1, .7, z); l.target.position.set(b.max.x + 14, -.1, z * 1.6); this.parts.body.add(l, l.target); } }
+  lamps() { const b = this.parts.box; for (const z of [-.6, .6]) { const l = new THREE.SpotLight('#ffedcc', 380, 75, .5, .6, 1.45); l.position.set(b.max.x - .1, .7, z); l.target.position.set(b.max.x + 14, -.1, z * 1.6); this.parts.body.add(l, l.target); (this.beams ||= []).push(l); } }
   read() { const b = this.body, t = b.translation(), r = b.rotation(), v = b.linvel(); this.p.set(t.x, t.y, t.z); this.q.set(r.x, r.y, r.z, r.w); this.v.set(v.x, v.y, v.z); this.f.set(1, 0, 0).applyQuaternion(this.q); this.u.set(0, 1, 0).applyQuaternion(this.q); this.s.set(0, 0, 1).applyQuaternion(this.q); this.speed = this.v.dot(this.f); }
   step(dt) {
     this.read(); const { body, game, o } = this, i = this.in, R = game.R, vf = this.speed, va = Math.abs(vf), hurt = this.dead ? 0 : 1 - this.damage * .45, com = body.worldCom(), C = new V(com.x, com.y, com.z), av = body.angvel(), W = new V(av.x, av.y, av.z);
@@ -31,10 +32,10 @@ export class Car {
     const lim = Math.min(.62, Math.atan(this.base * 11 * o.grip / Math.max(9, vf * vf)) * 1.25 + .05), slide = va > 5 ? Math.atan2(this.v.dot(this.s), va) : 0;
     const want = clamp(i.steer * lim + clamp(slide, -.5, .5) * .75 * o.assist * (vf > 0 ? 1 : 0), -.62, .62); this.steer += clamp(want - this.steer, -dt * 3.6, dt * 3.6);
     // engine
-    if (this.shift > 0) this.shift -= dt; const drv = this.wheels.filter(w => w.drive), ww = drv.reduce((a, w) => a + w.w_, 0) / Math.max(1, drv.length), ratio = (rev ? -3.2 : G[this.gear - 1]) * FINAL, free = Math.abs(ww * ratio) * 30 / Math.PI, launch = (game.frozen ? this.rev_ || 0 : gas) * 3400 * clamp(1 - va / 9, 0, 1); let rpm = Math.max(IDLE, free, launch); if (this.dead) rpm = 0;
-    this.rpm += (Math.min(rpm, REDLINE + 150) - this.rpm) * Math.min(1, dt * 14); if (!rev && this.shift <= 0) { const road = va / this.wheels[0].r * G[this.gear - 1] * FINAL * 30 / Math.PI; if (road > 6250 && this.gear < G.length) { this.gear++; this.shift = .16; } else if (this.gear > 1 && road < 2900 + gas * 900 && road * G[this.gear - 2] / G[this.gear - 1] < 5900) { this.gear--; this.shift = .1; } } if (rev) this.gear = 1;
-    this.rev = rev; let T = gas * torque(this.rpm) * this.tq * hurt * (this.shift > 0 ? .15 : 1) * (free > REDLINE ? 0 : 1); this.load = lerp(this.load, this.shift > 0 ? 0 : gas, dt * 12);
-    this.nos = i.nitro && this.nitro > 0 && !this.dead && !rev && !game.frozen; if (this.nos) { this.nitro = Math.max(0, this.nitro - dt); T *= 1.25; } 
+    if (this.shift > 0) this.shift -= dt; const drv = this.wheels.filter(w => w.drive), ww = drv.reduce((a, w) => a + w.w_, 0) / Math.max(1, drv.length), rk = this.rk, ratio = (rev ? -3.2 : this.G[this.gear - 1]) * this.final, free = Math.abs(ww * ratio) * 30 / Math.PI, launch = Math.max((game.frozen ? this.rev_ || 0 : gas) * 3400 * rk * clamp(1 - va / 9, 0, 1), this.kick * clamp(1 - va / 16, 0, 1)); let rpm = Math.max(IDLE, this.clutch ? 0 : free, launch); if (this.clutch) rpm = IDLE + gas * ((this.sp.control ? .64 : 1.02) * this.red - IDLE); if (this.dead) rpm = 0; if (va > 16) this.kick = 0;
+    this.rpm += (Math.min(rpm, this.red + 150) - this.rpm) * Math.min(1, dt * (this.clutch ? 5 : 14)); if (!rev && this.shift <= 0 && !this.manual) { const g = this.G, road = va / this.wheels[2].r * g[this.gear - 1] * this.final * 30 / Math.PI; if (road > 6250 * rk && this.gear < g.length) { this.gear++; this.shift = this.shiftT; } else if (this.gear > 1 && road < (2900 + gas * 900) * rk && road * g[this.gear - 2] / g[this.gear - 1] < 5900 * rk) { this.gear--; this.shift = .1; } } if (rev) this.gear = 1;
+    this.rev = rev; const fr = this.rpm / this.red, up = clamp((fr - .65) / .2, 0, 1); let T = gas * torque(this.rpm / rk) * this.tq * hurt * (this.shift > 0 ? .15 : 1) * (free > this.red ? 0 : 1) * lerp(this.sp.low || 1, this.sp.high || 1, up * up * (3 - 2 * up)) * (this.temp > 115 ? .75 : 1); if (this.bog > 0) { this.bog -= dt; T *= .6; } if (this.clutch) T = 0; if (this.sp.heat) this.warmUp(dt, gas, fr); this.load = lerp(this.load, this.shift > 0 ? 0 : gas, dt * 12);
+    this.nos = i.nitro && this.nitro > 0 && !this.dead && !rev && !game.frozen; if (this.nos) { this.nitro = Math.max(0, this.nitro - dt); T *= 1.25 * (this.sp.nosPow ? 1 + (this.sp.nosPow - 1) * .3 : 1); } 
     let contacts = 0; const imp = (f, at) => body.applyImpulseAtPoint({ x: f.x * dt, y: f.y * dt, z: f.z * dt }, { x: at.x, y: at.y, z: at.z }, true);
     this.squeal = 0; const reach = .35;
     for (const w of this.wheels) { // where the ground is under each wheel
@@ -49,25 +50,28 @@ export class Car {
       const cv = clamp((w.comp - w.pcomp) / dt, -4, 4); let N = this.k * (w.comp - (this.droop - this.sag)) * 1 + this.c * (cv > 0 ? .32 : .5) * cv + this.k * .45 * (w.comp - (mate.on ? mate.comp : 0)) * .5; if (w.comp > this.droop + .1) N += this.k * 4 * (w.comp - this.droop - .1); N = clamp(N, 0, this.mass * 9.8 * 3.2); w.N = N;
       imp(w.nrm.clone().multiplyScalar(N), w.pt); if (hb && hb.isDynamic()) hb.applyImpulseAtPoint({ x: 0, y: -N * dt, z: 0 }, w.pt, true);
       const st = w.front ? this.steer : 0, fw = this.f.clone().multiplyScalar(Math.cos(st)).addScaledVector(this.s, Math.sin(st)); fw.addScaledVector(w.nrm, -fw.dot(w.nrm)).normalize(); const sd = new V().crossVectors(fw, w.nrm).normalize(), vx = vel.dot(fw), vy = vel.dot(sd);
-      const surf = game.surfaceOf(other, w.hit); w.surf = surf; let mu = 1.18 * o.grip * (SURF[surf] ?? 1) * clamp(1.12 - .12 * N / (this.mass * 2.45), .8, 1.1); const J = w.drive ? 2.6 : 1.3, r = w.r;
-      const slipv = w.w_ * r - vx; if (w.drive && Tw && o.assist > 0) Tw *= 1 - o.assist * clamp((Math.abs(slipv) - 1.2 - va * .05) / 3, 0, .96);
+      const surf = game.surfaceOf(other, w.hit); w.surf = surf; let mu = 1.18 * o.grip * (w.drive ? this.warm : 1) * (game.gripAt ? game.gripAt(surf, this, w) : 1) * (SURF[surf] ?? 1) * clamp(1.12 - .12 * N / (this.mass * 2.45), .8, 1.1); const J = w.drive ? 2.6 : 1.3, r = w.r;
+      const slipv = w.w_ * r - vx; const tc = this.hold ? 0 : Math.min(1, o.assist * (1 + (this.bite - 1) * .25)); if (w.drive && Tw && tc > 0) Tw *= 1 - tc * clamp((Math.abs(slipv) - 1.2 - va * .05) / 3, 0, .96);
       let lock = i.hand && !w.front; if (lock) mu *= .72;
-      const Bt = lock ? 1e5 : brk * this.mass * (w.front ? 3.4 : 2.2) * r + 12; w.w_ += Tw / J * dt; { const dw = Bt / J * dt; w.w_ = Math.abs(w.w_) < dw ? 0 : w.w_ - Math.sign(w.w_) * dw; }
+      const Bt = lock ? 1e5 : brk * this.mass * (w.front ? 3.4 : 2.2) * r * (this.sp.brake || 1) + 12; w.w_ += Tw / J * dt; { const dw = Bt / J * dt; w.w_ = Math.abs(w.w_) < dw ? 0 : w.w_ - Math.sign(w.w_) * dw; }
       const s2 = w.w_ * r - vx, me = this.mass / 4, sat = x => { x = Math.min(x, 1.5); return x < 1 ? x * (1.5 - .5 * x * x) : 1; };
       let Fx = s2 / (dt * (r * r / J + 1.6 / me)), Fy = -vy * me * .55 / dt; const cap = mu * N; Fx = clamp(Fx, -cap * sat(Math.abs(s2) / (.5 + va * .07)), cap * sat(Math.abs(s2) / (.5 + va * .07))); const al = Math.atan2(Math.abs(vy), Math.abs(vx) + .6), pk = .13; Fy = clamp(Fy, -cap * sat(al / pk), cap * sat(al / pk));
-      const sl = Math.hypot(s2, vy), fall = lerp(1, .8, clamp((sl - 2.5) / 9, 0, 1)), mag = Math.hypot(Fx, Fy), top = cap * fall; if (mag > top) { Fx *= top / mag; Fy *= top / mag; }
+      const sl = Math.hypot(s2, vy), fall = lerp(1, clamp(.8 * Math.pow(this.bite, .3), .7, .95), clamp((sl - 2.5) / 9, 0, 1)), mag = Math.hypot(Fx, Fy), top = cap * fall; if (mag > top) { Fx *= top / mag; Fy *= top / mag; }
       w.w_ -= Fx * r / J * dt; w.w_ = clamp(w.w_, -320, 320); w.spin += w.w_ * dt; w.slip = N > 200 ? Math.max(0, sl - 2.4) : 0; if (surf !== 'dirt' && surf !== 'grass' && surf !== 'sand' && surf !== 'snow') this.squeal = Math.max(this.squeal, w.slip);
       const at = w.pt.clone().addScaledVector(w.nrm, r * .35); imp(fw.multiplyScalar(Fx).addScaledVector(sd, Fy), at);
     }
-    this.contacts = contacts; const drag = .42 * this.v.length(); imp(this.v.clone().multiplyScalar(-drag - (contacts ? 9 : 0)), C); if (contacts > 1) imp(this.u.clone().multiplyScalar(-vf * vf * .9), C);
-    if (this.nos) imp(this.f.clone().multiplyScalar(this.mass * 5.2), C.clone().addScaledVector(this.u, -.1));
+    this.contacts = contacts; const drag = .42 * this.v.length() * (this.sp.drag || 1) + (this.chuteOut ? 5.5 * this.v.length() : 0); imp(this.v.clone().multiplyScalar(-drag - (contacts ? 9 : 0)), C); if (contacts > 1) imp(this.u.clone().multiplyScalar(-vf * vf * .9), C);
+    if (this.nos) imp(this.f.clone().multiplyScalar(this.mass * 5.2 * (this.sp.nosPow || 1)), C.clone().addScaledVector(this.u, -.1));
     if (!contacts) { this.air += dt; const k = this.mass * 1.1 * dt; body.applyTorqueImpulse(this.s.clone().multiplyScalar((i.brake - i.gas) * k * .8).addScaledVector(this.f, i.steer * k * .7), true); } else { if (this.air > .7 && this.t === game.me) game.fire(this.t, 'landed', { seconds: this.air }); this.air = 0; }
     if (this.u.y < .25 && this.v.length() < 2) { this.flip += dt; if (this.flip > 2.2) this.reset(); } else this.flip = 0;
-    if (this.boosted > 0) this.boosted -= dt;
+    if (this.boosted > 0) this.boosted -= dt; if (this.hold) { const q = body.linvel(); body.setLinvel({ x: 0, y: q.y, z: 0 }, true); const a = body.angvel(); body.setAngvel({ x: a.x, y: 0, z: a.z }, true); }
   }
+  warmUp(dt, gas, fr) { const h = this.sp.heat; let d = gas * (fr > .94 ? 9 : fr > .7 ? 3.2 : .8) * h + (this.nos ? 5 * h : 0) - (this.temp - 80) / 9; this.temp = clamp(this.temp + d * dt, 80, 140); if (this.temp > 115) { this.hot += dt; if (this.temp > 128 && this.hot > 3 && !this.dead) { this.dead = true; this.blown = true; this.damage = Math.max(this.damage, .5); this.game.fire(this.t, 'broken', {}); this.game.fx.burst('fire', this.p.clone().addScaledVector(this.f, this.size[0] * .35).addScaledVector(this.u, .8), 24); this.game.audio.play('explosion', this.p, .6); } } }
+  change(by) { // the driver's own gear lever. Says how good the shift was
+    const g = this.gear + by, f = this.rpm / this.red; if (g < 1 || g > this.G.length || this.shift > 0 || this.clutch) return ''; if (by < 0 && this.rpm * this.G[g - 1] / this.G[this.gear - 1] > this.red * 1.04) return 'Too fast for that gear'; this.gear = g; this.shift = by > 0 ? this.shiftT * (f > .88 ? .8 : 1) : .1; if (by < 0) return ''; if (f >= .87 && f <= .985) { this.goodShifts = (this.goodShifts || 0) + 1; return 'Perfect shift'; } return f < .87 ? 'Early shift' : 'Late shift'; }
   reset(at) { // back on its wheels, on the road if it has one
     const b = this.body; this.read(); let p = at?.pos || this.p, y = at ? at.yaw : Math.atan2(-this.f.z, this.f.x); if (!at && this.path) { const k = this.path[this.near(this.p)]; if (k.p.distanceTo(this.p) > this.path.w * .6 || p.y < k.p.y - 2) p = k.p; y = Math.atan2(-k.t.z, k.t.x); }
-    b.setTranslation({ x: p.x, y: p.y + .7, z: p.z }, true); const q = new THREE.Quaternion().setFromAxisAngle(new V(0, 1, 0), y); b.setRotation(q, true); b.setLinvel({ x: 0, y: 0, z: 0 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true); this.t.snap(); this.flip = 0; this.stuck = 0; for (const w of this.wheels) w.w_ = 0;
+    b.setTranslation({ x: p.x, y: p.y + .7, z: p.z }, true); const q = new THREE.Quaternion().setFromAxisAngle(new V(0, 1, 0), y); b.setRotation(q, true); b.setLinvel({ x: 0, y: 0, z: 0 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true); this.t.snap(); this.flip = 0; this.stuck = 0; this.gear = 1; for (const w of this.wheels) w.w_ = 0;
   }
   draw(dt, a) { for (const w of this.wheels) { const y = w.at.y + clamp(w.comp - this.droop, -this.droop, .16); w.vis = w.vis === undefined ? y : lerp(w.vis, y, Math.min(1, dt * 30)); w.n.position.y = w.vis; w.n.rotation.y = w.front ? -this.steer : 0; w.n.rotation.z = -w.spin; } }
 
@@ -77,8 +81,8 @@ export class Car {
     if (now - this.lastHit > .06) { this.lastHit = now; this.dent(point, dir, clamp(s * .021, 0, .42)); }
     if (this.damage >= 1 && !this.dead) { this.dead = true; this.game.fire(this.t, 'broken', {}); this.game.fx.burst('fire', this.p.clone().addScaledVector(this.f, this.size[0] * .35).addScaledVector(this.u, .8), 20); }
   }
-  dent(wp, wd, depth) {
-    if (depth < .015) return; if (!this.skin) this.makeSkin(); const inv = new THREE.Matrix4().compose(this.p, this.q, new V(1, 1, 1)).invert(), p = wp.clone().applyMatrix4(inv), d = wd.clone().transformDirection(inv), [L, H, W] = this.size, rad = .55 + depth * 2.1, seed = this.game.time * 10 | 0;
+  dent(wp, wd, depth, quiet) {
+    if (depth < .015) return; if (!quiet) this.game.rec?.log('d', this.t, [wp.clone(), wd.clone(), depth, this.p.clone(), this.q.clone()]); if (!this.skin) this.makeSkin(); const inv = new THREE.Matrix4().compose(this.p, this.q, new V(1, 1, 1)).invert(), p = wp.clone().applyMatrix4(inv), d = wd.clone().transformDirection(inv), [L, H, W] = this.size, rad = .55 + depth * 2.1, seed = this.game.time * 10 | 0;
     if (Math.sign(d.x) === Math.sign(p.x) && Math.abs(d.x) > .5) d.negate(); const tmp = new V();
     for (const m of this.skin) {
       const a = m.pos.array, r0 = m.rest; let any = false;
@@ -104,7 +108,7 @@ export class Car {
   // ---------- following a road ----------
   near(p, from = -1) { const a = this.path, n = a.length - 1; let b = 0, d = 1e18; const go = i => { const q = a[i].p.distanceToSquared(p); if (q < d) { d = q; b = i; } }; if (from < 0) for (let i = 0; i < n; i++) go(i); else for (let i = -12; i <= 25; i++) go(a.loop ? (from + i + n) % n : clamp(from + i, 0, n)); return b; }
   think(dt) {
-    const i = this.in, g = this.game, o = this.o; if (this.dead || g.over) { i.gas = 0; i.brake = this.dead ? .2 : .5; i.steer = 0; i.hand = 0; i.nitro = 0; return; } i.hand = 0; i.nitro = 0;
+    if (this.pilot && !this.dead) return this.pilot(dt); const i = this.in, g = this.game, o = this.o; if (this.dead || g.over) { i.gas = 0; i.brake = this.dead ? .2 : .5; i.steer = 0; i.hand = 0; i.nitro = 0; return; } i.hand = 0; i.nitro = 0;
     let to, vmax = 95; const ram = o.brain === 'ram' || !this.path;
     if (ram) { const me = g.meThing(); if (!me) { i.gas = 0; i.brake = 1; return; } const mv = me.velocity(), d = me.pos().distanceTo(this.p); to = me.pos().clone().addScaledVector(mv, clamp(d / 28, 0, 1.2)); if (g.w.mode === 'derby' || d < 200) vmax = 18 + 25 * o.skill; else vmax = 40; }
     else {

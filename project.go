@@ -111,11 +111,11 @@ func deleteProject(id string) error {
 }
 
 // ---- a game's own files: models, sounds ----
-var fileKinds = map[string]bool{".glb": true, ".gltf": true, ".mp3": true, ".wav": true, ".ogg": true, ".m4a": true}
+var fileKinds = map[string]bool{".glb": true, ".gltf": true, ".mp3": true, ".wav": true, ".ogg": true, ".m4a": true, ".png": true, ".jpg": true, ".jpeg": true, ".webp": true, ".gif": true}
 
 func filePath(id, name string) (string, error) {
 	if !okName(id) || !okName(name) || !fileKinds[strings.ToLower(filepath.Ext(name))] {
-		return "", errors.New("I can take .glb models and .mp3, .wav, .ogg or .m4a sounds")
+		return "", errors.New("I can take .glb models, sounds (.mp3, .wav, .ogg, .m4a) and pictures (.png, .jpg, .webp, .gif)")
 	}
 	return filepath.Join(projDir(), id, "files", name), nil
 }
@@ -270,7 +270,9 @@ func trace(s string) {
 		fmt.Fprintln(os.Stderr, time.Now().Format("15:04:05.0"), s)
 	}
 }
-func exportGame(id string) (string, error) {
+
+// exportGame makes the finished .exe. icon holds the same picture as PNGs of falling sizes, or nothing to keep the usual one.
+func exportGame(id string, icon []string) (string, error) {
 	trace("start")
 	self, err := selfPath()
 	if err != nil {
@@ -281,6 +283,10 @@ func exportGame(id string) (string, error) {
 		return "", errors.New("couldn't read the engine's own file")
 	}
 	trace("read the engine")
+	if b := iconned(exe, icon); b != nil {
+		exe = b
+		trace("put the icon in")
+	}
 	var z bytes.Buffer
 	if err := packProject(&z, id, "cover.jpg"); err != nil {
 		return "", err
@@ -348,8 +354,14 @@ func shopDir() string {
 	if d := os.Getenv("CRATE_SHOP"); d != "" {
 		return d
 	}
+	if p := settings().ShopExe; p != "" { // a portable copy keeps its models beside itself
+		if d := filepath.Join(filepath.Dir(p), "Body Shop data", "Models"); isDir(d) {
+			return d
+		}
+	}
 	return filepath.Join(documentsDir(), "Body Shop")
 }
+func isDir(p string) bool { s, err := os.Stat(p); return err == nil && s.IsDir() }
 func shopItems() []ShopItem {
 	o := []ShopItem{}
 	es, _ := os.ReadDir(shopDir())

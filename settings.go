@@ -20,6 +20,9 @@ type Settings struct {
 	GitHubApp string  `json:"github_app"`
 	Quality   string  `json:"quality"`
 	Volume    float64 `json:"volume"`
+	ShopTab   bool    `json:"shop_tab"`
+	ShopExe   string  `json:"shop_exe"`
+	UI        string  `json:"ui"` // panel sizes and the like, kept as the editor wrote them
 }
 
 var (
@@ -44,7 +47,7 @@ func initDirs() {
 }
 func projDir() string { return filepath.Join(homeDir, "Projects") }
 func loadSettings() Settings {
-	s := Settings{LMURL: "http://localhost:1234", Quality: "high", Volume: .8}
+	s := Settings{LMURL: "http://localhost:1234", Quality: "high", Volume: .8, ShopTab: true}
 	if b, err := os.ReadFile(filepath.Join(dataDir, "settings.json")); err == nil {
 		json.Unmarshal(b, &s)
 	}

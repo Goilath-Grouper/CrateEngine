@@ -83,7 +83,7 @@ func main() {
 		}
 	}
 	if len(os.Args) == 3 && os.Args[1] == "--export" { // for tests and scripts
-		p, err := exportGame(os.Args[2])
+		p, err := exportGame(os.Args[2], nil)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -214,8 +214,9 @@ func routes() http.Handler {
 		m.HandleFunc("GET /api/"+p, func(w http.ResponseWriter, r *http.Request) { v, err := f(r); reply(w, v, err) })
 	}
 	type req struct {
-		ID, Name, What, Data, Text, System, Asset string
-		Project, Schema                           json.RawMessage
+		ID, Name, What, Data, Text, System, Asset, Objects string
+		Icon                                               []string
+		Project, Schema                                    json.RawMessage
 	}
 	post := func(p string, f func(r *http.Request, q req) (any, error)) {
 		m.HandleFunc("POST /api/"+p, func(w http.ResponseWriter, r *http.Request) {
@@ -313,8 +314,39 @@ func routes() http.Handler {
 		n, err := takeFromShop(q.ID, q.Asset)
 		return M{"name": n}, err
 	})
+	bridgeRoutes(m, get)
+	post("shop/open", func(*http.Request, req) (any, error) {
+		u, err := openShop()
+		if err != nil && err.Error() == "" {
+			return M{"url": ""}, nil
+		}
+		return M{"url": u}, err
+	})
+	post("shop/find", func(*http.Request, req) (any, error) {
+		p := pickFile("Find Body Shop", "Programs", "*.exe")
+		if p == "" {
+			return M{"ok": false}, nil
+		}
+		if !isShop(p) {
+			return nil, errors.New("that isn't Body Shop, or it's a very old version. Update Body Shop first")
+		}
+		return M{"ok": true}, edit(func(s *Settings) { s.ShopExe = p })
+	})
+	post("piece/save", func(_ *http.Request, q req) (any, error) { return nil, savePiece(q.ID, q.Name, []byte(q.Objects)) })
+	post("piece/take", func(_ *http.Request, q req) (any, error) {
+		b, err := takePiece(q.ID, q.Name)
+		return M{"objects": b}, err
+	})
+	post("piece/delete", func(_ *http.Request, q req) (any, error) {
+		if okName(q.Name) {
+			d := filepath.Join(homeDir, "Deleted games")
+			os.MkdirAll(d, 0755)
+			os.Rename(pieceDir(q.Name), filepath.Join(d, "Piece "+q.Name+" "+time.Now().Format("2006-01-02 150405")))
+		}
+		return nil, nil
+	})
 	post("export", func(_ *http.Request, q req) (any, error) {
-		p, err := exportGame(q.ID)
+		p, err := exportGame(q.ID, q.Icon)
 		if err != nil {
 			return nil, err
 		}
@@ -332,6 +364,9 @@ func routes() http.Handler {
 			if okName(q.ID) {
 				openFolder(filepath.Join(projDir(), q.ID))
 			}
+		case "shots":
+			os.MkdirAll(shotDir(), 0755)
+			openFolder(shotDir())
 		case "repo":
 			openURL("https://github.com/" + repo)
 		}
@@ -400,6 +435,8 @@ func routes() http.Handler {
 			Quality *string  `json:"quality"`
 			Volume  *float64 `json:"volume"`
 			Auto    *bool    `json:"auto_update"`
+			ShopTab *bool    `json:"shop_tab"`
+			UI      *string  `json:"ui"`
 		}
 		if err := body(r, &q); err != nil {
 			reply(w, nil, err)
@@ -431,6 +468,12 @@ func routes() http.Handler {
 			}
 			if q.Auto != nil {
 				s.NoUpdate = !*q.Auto
+			}
+			if q.ShopTab != nil {
+				s.ShopTab = *q.ShopTab
+			}
+			if q.UI != nil && len(*q.UI) < 20000 {
+				s.UI = *q.UI
 			}
 		})
 		reply(w, settings(), err)
@@ -543,6 +586,10 @@ func runGame(z *zip.Reader) {
 			}
 			writeJSON(save, all)
 		}
+	})
+	m.HandleFunc("POST "+base+"api/shot", func(w http.ResponseWriter, r *http.Request) {
+		v, err := saveShot(filepath.Join(documentsDir(), name+" photos"), r)
+		reply(w, v, err)
 	})
 	m.HandleFunc("POST "+base+"api/full", func(w http.ResponseWriter, r *http.Request) { windowFull() })
 	m.HandleFunc("POST "+base+"api/quit", func(w http.ResponseWriter, r *http.Request) { windowClose(); quit <- true })

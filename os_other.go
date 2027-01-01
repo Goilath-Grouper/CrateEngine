@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -25,8 +26,10 @@ func runWindow(title, url, data string, big bool, closing func()) bool {
 	fmt.Println(url)
 	return false
 }
-func windowFull()          {}
-func windowClose()         {}
-func windowTitle(string)   {}
-func edgeOrNothing(string) {}
-func holdName(string)      {}
+func windowFull()                    {}
+func windowClose()                   {}
+func windowTitle(string)             {}
+func edgeOrNothing(string)           {}
+func holdName(string)                {}
+func setIcon(string, [][]byte) error { return errors.New("only on Windows") }
+func pickFile(_, _, _ string) string { return os.Getenv("CRATE_PICK") }

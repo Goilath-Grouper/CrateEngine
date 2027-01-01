@@ -1,9 +1,13 @@
 package main
 
 import (
+	"bytes"
+	"encoding/binary"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"unsafe"
 )
@@ -98,4 +102,72 @@ func edgeOrNothing(url string) {
 		}
 	}
 	openURL(url)
+}
+
+// setIcon swaps the icon inside a program that isn't running.
+func setIcon(p string, pics [][]byte) error {
+	h, _, e := kern32.NewProc("BeginUpdateResourceW").Call(uintptr(unsafe.Pointer(w16(p))), 0)
+	if h == 0 {
+		return e
+	}
+	put, lang := kern32.NewProc("UpdateResourceW"), uintptr(1033)
+	dir := []byte{0, 0, 1, 0, byte(len(pics)), 0}
+	ok := true
+	for i, b := range pics {
+		c, err := png.DecodeConfig(bytes.NewReader(b))
+		if err != nil {
+			ok = false
+			break
+		}
+		id := 101 + i
+		dir = append(dir, byte(c.Width), byte(c.Height), 0, 0, 1, 0, 32, 0)
+		dir = binary.LittleEndian.AppendUint32(dir, uint32(len(b)))
+		dir = binary.LittleEndian.AppendUint16(dir, uint16(id))
+		r, _, _ := put.Call(h, 3, uintptr(id), lang, uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)))
+		ok = ok && r != 0
+	}
+	r, _, _ := put.Call(h, 14, 1, lang, uintptr(unsafe.Pointer(&dir[0])), uintptr(len(dir)))
+	drop := uintptr(0)
+	if r == 0 || !ok {
+		drop = 1
+	}
+	if r, _, e := kern32.NewProc("EndUpdateResourceW").Call(h, drop); r == 0 || drop == 1 {
+		return e
+	}
+	return nil
+}
+
+// pickFile asks the user to point at a file, in Windows' own window.
+func pickFile(title, kind, pattern string) string {
+	if testing_() {
+		return os.Getenv("CRATE_PICK")
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	type ofn struct {
+		size                   uint32
+		owner, inst            uintptr
+		filter, custom         *uint16
+		maxCustom, filterIndex uint32
+		file                   *uint16
+		maxFile                uint32
+		fileTitle              *uint16
+		maxFileTitle           uint32
+		dir, title             *uint16
+		flags                  uint32
+		fileOffset, extOffset  uint16
+		defExt                 *uint16
+		data, hook             uintptr
+		template               *uint16
+		reserved               uintptr
+		reserved2, flagsEx     uint32
+	}
+	buf := make([]uint16, 4096)
+	f := append(append(syscall.StringToUTF16(kind), syscall.StringToUTF16(pattern)...), 0)
+	o := ofn{owner: hwnd.Load(), filter: &f[0], file: &buf[0], maxFile: uint32(len(buf)), title: w16(title), flags: 0x80000 | 0x1000 | 0x800 | 0x8}
+	o.size = uint32(unsafe.Sizeof(o))
+	if r, _, _ := syscall.NewLazyDLL("comdlg32.dll").NewProc("GetOpenFileNameW").Call(uintptr(unsafe.Pointer(&o))); r == 0 {
+		return ""
+	}
+	return syscall.UTF16ToString(buf)
 }
