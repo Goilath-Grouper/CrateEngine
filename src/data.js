@@ -8,8 +8,9 @@ export const clone = o => JSON.parse(JSON.stringify(o));
 export const uid = () => Math.random().toString(36).slice(2, 9);
 
 export const FINISHES = { matte: 'Matte', satin: 'Satin', gloss: 'Glossy paint', metal: 'Metal', chrome: 'Chrome', glass: 'Glass', glow: 'Glowing' };
-export const TEXTURES = { plain: 'Plain', grid: 'Grid', asphalt: 'Asphalt', concrete: 'Concrete', brick: 'Brick', wood: 'Wood', metal: 'Metal plate', grass: 'Grass', dirt: 'Dirt', sand: 'Sand', rock: 'Rock', snow: 'Snow', tiles: 'Tiles', stripes: 'Hazard stripes', checker: 'Checkered' };
-export const GROUNDS = { grass: 'Grass', asphalt: 'Asphalt', concrete: 'Concrete', dirt: 'Dirt', sand: 'Sand', snow: 'Snow', grid: 'Grid', none: 'No ground' };
+export const TEXTURES = { plain: 'Plain', grid: 'Grid', asphalt: 'Asphalt', concrete: 'Concrete', brick: 'Brick', wood: 'Wood', metal: 'Metal plate', grass: 'Grass', dirt: 'Dirt', sand: 'Sand', rock: 'Rock', snow: 'Snow', tiles: 'Tiles', stripes: 'Hazard stripes', checker: 'Checkered', gravel: 'Gravel', cobble: 'Cobblestone', plaster: 'Plaster', marble: 'Marble', rust: 'Rusty metal', corrugated: 'Corrugated metal', roof: 'Roof shingles', brushed: 'Brushed metal', carbon: 'Carbon fiber', leather: 'Leather', fabric: 'Fabric', ice: 'Ice' };
+export const okTexture = t => !!TEXTURES[t] || /^assets\/[^"\\/]+\.(png|jpe?g|webp|gif)$/i.test(t || '');
+export const GROUNDS = { grass: 'Grass', asphalt: 'Asphalt', concrete: 'Concrete', dirt: 'Dirt', sand: 'Sand', snow: 'Snow', gravel: 'Gravel', cobble: 'Cobblestone', tiles: 'Tiles', ice: 'Ice', grid: 'Grid', none: 'No ground' };
 export const TIMES = { morning: 'Morning', day: 'Day', sunset: 'Sunset', night: 'Night', overcast: 'Overcast' };
 export const SURFACES = { normal: 'Normal', dirt: 'Loose dirt', ice: 'Ice', sticky: 'Extra grip' };
 export const PHYSICS = { fixed: 'Stays put', moves: 'Can be knocked around', falls: 'Stands until a car hits it', none: 'Nothing can touch it' };
@@ -23,7 +24,7 @@ export const DISTANCES = { eighth: 'An eighth of a mile', thousand: '1000 feet',
 export const TREES = { sportsman: 'Sportsman: one amber at a time', pro: 'Pro: all ambers at once', flash: 'No prep: one flash, no clocks' };
 export const MODES = { free: 'No goal, just play', race: 'Race: finish the laps', drag: 'Drag race: tree, lanes and a time slip', garage: 'Garage: buy cars, upgrade, pick races', score: 'Reach a score', survive: 'Survive until time runs out', derby: 'Demolition derby: last car running' };
 
-const shape = (kind, size, x = {}) => ({ kind, size, color: '#c9ccc6', finish: 'matte', texture: 'plain', physics: 'fixed', weight: 0, bounce: .1, slip: .7, ...x });
+const shape = (kind, size, x = {}) => ({ kind, size, color: '#c9ccc6', finish: 'matte', texture: 'plain', tile: 0, physics: 'fixed', weight: 0, bounce: .1, slip: .7, ...x });
 export const DEFAULTS = {
   box: shape('box', [2, 1, 2]),
   ball: shape('ball', [1, 1, 1], { physics: 'moves', bounce: .5 }),
@@ -38,10 +39,10 @@ export const DEFAULTS = {
   trafficlight: { kind: 'trafficlight', physics: 'falls', weight: 130 },
   player: { kind: 'player', model: 'lib/man.glb', view: 'third', speed: 5.5, jump: 1.3, gun: false, health: 100 },
   person: { kind: 'person', model: 'lib/thug.glb', mind: 'wander', speed: 3, health: 50, damage: 10 },
-  road: { kind: 'road', points: [[-30, 0, 0], [0, 0, 0], [30, 0, 0]], width: 11, loop: false, surface: 'asphalt', lines: true, curbs: true, walls: 'none', bank: 0 },
+  road: { kind: 'road', points: [[-30, 0, 0], [0, 0, 0], [30, 0, 0]], width: 11, loop: false, surface: 'asphalt', lines: true, curbs: true, walls: 'none', bank: 0, worn: .7 },
   terrain: { kind: 'terrain', size: [240, 0, 240], res: 97, hills: 8, seed: 1, color: '#5d7a3c', rock: '#7b756a', top: '#d9dde0', heights: '' },
   water: { kind: 'water', size: [40, 1, 40], color: '#1d5c70', physics: 'none' },
-  light: { kind: 'light', color: '#ffd9a0', power: 30, reach: 20, spot: false, night: false },
+  light: { kind: 'light', color: '#ffd9a0', power: 30, reach: 20, spot: false, night: false, shadows: false },
   zone: { kind: 'zone', size: [4, 3, 4] },
   effect: { kind: 'effect', effect: 'fire', amount: 1 },
 };

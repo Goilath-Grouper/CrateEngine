@@ -24,7 +24,7 @@ export class Car {
     this.p = new V(); this.q = new THREE.Quaternion(); this.v = new V(); this.f = new V(); this.u = new V(); this.s = new V(); this.speed = 0; this.surface = 'normal'; this.lane = (Math.random() - .5) * .5; this.mood = .94 + Math.random() * .1;
     if (o.lights) this.lamps();
   }
-  lamps() { const b = this.parts.box; for (const z of [-.6, .6]) { const l = new THREE.SpotLight('#ffedcc', 380, 75, .5, .6, 1.45); l.position.set(b.max.x - .1, .7, z); l.target.position.set(b.max.x + 14, -.1, z * 1.6); this.parts.body.add(l, l.target); (this.beams ||= []).push(l); } }
+  lamps() { const b = this.parts.box; for (const z of [-.6, .6]) { const l = new THREE.SpotLight('#ffedcc', 380, 75, .5, .6, 1.45); l.position.set(b.max.x - .1, .7, z); l.target.position.set(b.max.x + 14, -.1, z * 1.6); l.shadow.camera.near = .7; l.shadow.bias = -.0008; l.shadow.normalBias = .03; l.shadow.radius = 1.6; this.parts.body.add(l, l.target); (this.beams ||= []).push(l); } }
   asleep() { // a parked car costs nothing until something touches it
     const i = this.in, b = this.body; if (i.gas || i.brake || i.steer || i.nitro || this.hold || this.boosted > 0) { this.rest = 0; return false; } if (this.rest > 1) { if (b.isSleeping()) return true; this.rest = 0; return false; }
     if (this.contacts === 4 && this.still !== false && this.v.lengthSq() < .004 && Math.abs(b.angvel().y) < .03) { this.rest += 1 / 120; if (this.rest > 1) { b.setLinvel({ x: 0, y: 0, z: 0 }, false); b.setAngvel({ x: 0, y: 0, z: 0 }, false); b.sleep(); return true; } } else this.rest = 0; return false;

@@ -1,3 +1,19 @@
+## 1.3.0
+
+Better shadows and textures. Your games carry over and look different right away.
+- **Shadows** are sharp where things touch the ground and get softer further away. On Medium graphics and up they reach about 300 metres instead of 70.
+- **Corners and contact**: the ground gets darker under cars and where walls meet the floor. Also on Medium and up.
+- **Headlights throw shadows** at night on High and Ultra. A Light can do it too, with Casts shadows.
+- **Every texture is redrawn** with four times the detail each way, real bumps, and dull and shiny spots. Large areas no longer show a repeating pattern.
+- **12 new textures**: gravel, cobblestone, plaster, marble, rusty metal, corrugated metal, roof shingles, brushed metal, carbon fiber, leather, fabric and ice.
+- **Your own pictures as textures**: pick Texture, then Add your own picture. Texture size sets how big it is.
+- **Roads** have wheel tracks, dusty edges, cracks and worn paint. Wear and cracks sets how much. Gravel and cobblestone roads are new.
+- **Rain** leaves puddles with ripples, and **snow** settles on top of things.
+- **Hills** show real rock on the steep parts. **Water** has moving waves that mirror the sky.
+- New grounds: gravel, cobblestone, tiles and ice.
+
+These looks are more work for the graphics card. If a game runs slower, pick Medium or Low under Settings, or in the pause menu of the game.
+
 ## 1.2.0
 
 Better physics, all the way through. Your games carry over and use it right away.

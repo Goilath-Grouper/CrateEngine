@@ -58,3 +58,4 @@ body[data-work=career] #view,body[data-work=stories] #view,body[data-work=screen
 .tabs button{font-size:14px;white-space:nowrap}
 #tools{max-width:calc(100% - 24px);flex-wrap:wrap}
 @media (max-width:1100px){#tools select{max-width:92px}}
+.surf{display:flex;align-items:center;gap:8px;width:100%;padding:3px;text-align:left}.surf i{width:30px;height:30px;border-radius:4px;background:center/cover #26322f;flex:none}.surf span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.texboard{display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:4px;margin-top:6px}.texboard[hidden]{display:none}.texboard button{padding:0;aspect-ratio:1;overflow:hidden;border:2px solid transparent}.texboard button i{display:block;width:100%;height:100%;background:center/cover #26322f}.texboard button:hover{filter:brightness(1.15)}.texboard button.on{border-color:var(--mark)}.texboard .add{grid-column:1/-1;aspect-ratio:auto;padding:6px;border-width:1px}

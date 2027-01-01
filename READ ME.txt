@@ -52,6 +52,13 @@ Water:       light things float, heavy ones sink
 Crash damage: in the scene's settings. R puts a lost wheel back on.
 The starter game Test yard shows all of it.
 
+LOOKS
+Texture:     26 to pick from, or Add your own picture
+Texture size: metres one repeat covers. 0 keeps its natural size.
+Roads:       Wear and cracks sets how old they look
+Lights:      Casts shadows makes a lamp throw them
+Too slow?    Settings, Graphics. Low and Medium are lighter work.
+
 THE TABS AT THE TOP
 Scene       the 3D view. Add a scene offers 12 finished places.
 Screens     draw your own menus, shops and gauges
