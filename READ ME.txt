@@ -21,6 +21,10 @@ Ctrl+D           copy
 Delete           remove
 End              put it on the ground
 Ctrl+Z  Ctrl+Y   undo, redo
+Shift-drag       pick everything in a box
+Ctrl-click       add or take away one from what you picked
+Ctrl+G           group them, Ctrl+Shift+G takes the group apart
+Ctrl+K           find anything: an item, a scene, a setting
 F5               play
 F11              full screen
 
@@ -28,7 +32,28 @@ IN THE GAME
 Cars: W S gas and brake, A D steer, Space handbrake, Shift nitro,
       R reset, C camera, Q look back, H horn, E get in or out
 On foot: W A S D and the mouse, Space jump, Shift run, click to shoot
+      With manual gears: X up, Z down
+      At a red light, H next to another car offers a race for money
+Two players: the second drives with the arrows, Ctrl handbrake,
+      Enter nitro, Backspace reset
 Xbox-style controllers work too.
+
+DRAG RACING
+1. Hold W for a burnout until the tire bar is green, then let go.
+2. Tap W to roll up until both small bulbs on the tree are lit.
+3. Hold Space and W to bring the engine up. Let go of Space on the
+   last amber. Before the green you lose on a red light.
+
+THE TABS AT THE TOP
+Scene       the 3D view. Add a scene offers 12 finished places.
+Screens     draw your own menus, shops and gauges
+Stories     cutscenes and talks, step by step
+Career      money, a garage, cars for sale, and a ladder of 72 rivals
+Body Shop   the whole of Body Shop, here. Settings can hide this tab.
+
+REPLAYS
+Pause or finish, then Watch the replay. Photos and videos go to
+Documents\Crate Engine\Photos and videos.
 
 YOUR FILES
 Documents\Crate Engine\Projects         your games
@@ -37,7 +62,9 @@ Documents\Crate Engine\Shared           .crate files to give to someone
 Documents\Crate Engine\Deleted games    games you deleted
 
 BODY SHOP
-Anything you save in Body Shop shows up at the bottom of the Add tab.
+Body Shop runs in its own tab, if it is installed on this PC. Anything you
+save there shows up in the Body Shop list on the left, ready to drag in.
+To hide the tab: Settings, untick Show the Body Shop tab.
 
 ASK AI
 It uses LM Studio on this PC. Settings can set it up for you.

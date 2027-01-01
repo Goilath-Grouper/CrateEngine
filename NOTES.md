@@ -1,3 +1,21 @@
+## 1.1.0
+
+The big one. Your games and settings carry over.
+- **Career**, brought over from Quarter Mile Ladder: money, a garage, 25 cars to buy, parts, tuning, a ladder of 72 rivals, no prep races, tournaments, bets, jobs and sponsors. Turn it on for any game in the new Career tab.
+- **Real drag racing**: burnouts, staging, a working start tree, reaction times, splits, time slips and manual gears.
+- **Two players** on one screen, in races, drag races and derbies.
+- **Traffic, people walking, traffic lights and police** in any town. Honk next to a car at a red light to race it for money.
+- **Weather**: rain, storms, snow, fog, wet roads, and days that turn to night.
+- **Screens**: draw your own menus, shops and gauges.
+- **Stories**: cutscenes and talks with cameras, answers and spoken voices. Brain Shop stories import.
+- **Replays**, with photo mode and video saving.
+- **Body Shop has its own tab.** Settings can hide it.
+- **12 finished places** to add as scenes, 5 new starter games and 21 new things, including 7 cars and 5 buildings.
+- **A better editor**: pick many things at once, group them, line them up, save them as a piece to use again, find anything with Ctrl+K, lock and hide things, and 13 picture looks.
+- Every game you make can have its own icon.
+- Ask AI, Claude and scripts can use all of it, and there are two new lessons.
+- Lamps and barriers no longer stand on the tracks in the starter games.
+
 ## 1.0.0
 
 The first version.

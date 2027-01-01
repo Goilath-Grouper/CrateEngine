@@ -227,3 +227,55 @@ func TestUpdateForReal(t *testing.T) {
 		}
 	}
 }
+
+func TestPieces(t *testing.T) {
+	homeDir, dataDir = t.TempDir(), t.TempDir()
+	os.MkdirAll(projDir(), 0755)
+	a, _ := newProject("One", json.RawMessage(`{"name":"One","scenes":[{"objects":[]}]}`))
+	b, _ := newProject("Two", json.RawMessage(`{"name":"Two","scenes":[{"objects":[]}]}`))
+	glb := append([]byte("glTF"), make([]byte, 60)...)
+	addFile(a, "car.glb", glb)
+	addFile(b, "car.glb", append(glb, 7)) // another model with the same name
+	if err := savePiece(a, "Pit: crew", []byte(`[{"kind":"model","model":"assets/car.glb"},{"kind":"model","model":"assets/../../x.glb"}]`)); err != nil {
+		t.Fatal(err)
+	}
+	l := listPieces()
+	if len(l) != 1 {
+		t.Fatal(l)
+	}
+	o, err := takePiece(b, l[0])
+	if err != nil || !strings.Contains(string(o), "assets/car 2.glb") {
+		t.Fatal(string(o), err)
+	}
+	for _, bad := range []string{"../One", "", "nope"} {
+		if _, err := takePiece(b, bad); err == nil {
+			t.Fatal("took", bad)
+		}
+	}
+}
+
+func TestShots(t *testing.T) {
+	d := t.TempDir()
+	r := httptest.NewRequest("POST", "/x?name=../../Snow+Pass.png", strings.NewReader("\x89PNG"))
+	if _, err := saveShot(d, r); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := filepath.Glob(filepath.Join(d, "*.png")); len(m) != 1 {
+		t.Fatal("not in its folder", m)
+	}
+	if _, err := saveShot(d, httptest.NewRequest("POST", "/x?name=a.exe", strings.NewReader("MZ"))); err == nil {
+		t.Fatal("saved a program")
+	}
+}
+
+func TestShopFile(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "BodyShop.exe")
+	os.WriteFile(p, append(make([]byte, 1<<20-7), []byte("BODYSHOP_URLFILE and more")...), 0644) // the mark sits across two reads
+	if !isShop(p) {
+		t.Fatal("missed it")
+	}
+	os.WriteFile(p, make([]byte, 3<<20), 0644)
+	if isShop(p) || isShop("") || isShop(p+"x") {
+		t.Fatal("took something else")
+	}
+}

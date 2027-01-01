@@ -16,7 +16,9 @@ There are two ways to build a game.
         "rules": [ { "when": { "type": "broken" }, "do": [ { "type": "add", "name": "score", "amount": 1 } ] } ], "script": "" } ] } ] }
 \`\`\`
 
-In a file, \`pos\` is the middle of a shape (a box 3 high standing on the ground has y 1.5) and the feet or wheels of everything else. \`rot\` is in degrees, and the middle number turns it. A road has \`points\`: [[x, y, z], ...]. In a file a rule keeps its actions under \`do\`; in a change, under \`actions\`. Built-in models are in \`lib/\`: muscle, sports, hotrod, truck, police, van, drag, man, woman, racer, thug, tree, pine, palm, bush (scale 0.13), rock, cone, barrier, tires, drum, crate, streetlight, grandstand, startree, house, shop, tower, garage, gaspump.
+In a file, \`pos\` is the middle of a shape (a box 3 high standing on the ground has y 1.5) and the feet or wheels of everything else. \`rot\` is in degrees, and the middle number turns it. A road has \`points\`: [[x, y, z], ...]. In a file a rule keeps its actions under \`do\`; in a change, under \`actions\`. Built-in models are in \`lib/\`: muscle, sports, hotrod, truck, police, van, drag, man, woman, racer, thug, tree, pine, palm, bush (scale 0.13), rock, cone, barrier, tires, drum, crate, streetlight, grandstand, house, shop, tower, garage, gaspump, sedan, hatch, suv, super, classic, oldtruck, junker, mechanic, officer, boss, gasstation, diner, dealer, warehouse, office, v8, toolbox, floodlight, deadtree, waterbarrier. A start tree is the kind \`startree\` and a traffic light the kind \`trafficlight\`.
+
+Beside \`scenes\`, a file can hold \`stories\`: [{name, steps}], \`screens\`: [{name, when, items}] and \`career\`: {on: true, cash, garage, strip, cars, events}, with the same fields as the changes below. \`world.story\` names the story that plays at the start of a scene. \`look\`, \`gears\` and \`announcer\` sit next to \`name\`.
 
 ## The format of live changes, and everything you can use
 

@@ -11,7 +11,7 @@ export class Weather {
   }
   get name() { return this.kind; }
   set(name, now) { this.kind = KIND[name] ? name : 'clear'; const k = KIND[this.kind]; this.to = { grey: k.grey || 0, haze: k.haze || 0, rain: k.rain || 0, snow: k.snow || 0, wet: k.wet || 0, white: k.white || 0 }; if (now) { Object.assign(this.now, this.to); this.fresh = true; } this.g.tell('weather', this.kind); }
-  time(name) { this.named = this.g.w.cycle > 0 ? null : name; this.hour = HOUR_OF[name] ?? 12; this.envT = 99; }
+  time(name) { this.named = this.g.w.cycle > 0 ? null : name; this.hour = HOUR_OF[name] ?? (((+name || 0) % 24) + 24) % 24; if (HOUR_OF[name] === undefined) this.named = null; this.envT = 99; this.fresh = true; }
   grip(surf) { const n = this.now; return surf === 'ice' ? 1 : 1 - .3 * n.wet * (surf === 'dirt' || surf === 'grass' ? 1.3 : 1) - .5 * n.white * (surf === 'snow' ? 0 : 1); }
   make(kind) { // thousands of drops that the graphics card moves by itself, in a box around whoever is looking
     const snow = kind === 'snow', N = snow ? 5000 : 6000, g = new THREE.BufferGeometry(), s = new Float32Array(N * 3 * (snow ? 1 : 2)), e = new Float32Array(N * 2); for (let i = 0; i < N; i++) { const q = [Math.random(), Math.random(), Math.random()]; if (snow) s.set(q, i * 3); else { s.set(q, i * 6); s.set(q, i * 6 + 3); e[i * 2 + 1] = 1; } } g.setAttribute('seed', new THREE.BufferAttribute(s, 3)); g.setAttribute('position', new THREE.BufferAttribute(s, 3)); if (!snow) g.setAttribute('end', new THREE.BufferAttribute(e, 1));
