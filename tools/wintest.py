@@ -1,8 +1,8 @@
 # Uses the finished installer on a real Windows desktop, the way a person would: installs, builds and plays games through
 # the chat tools, makes a finished game and runs it, updates to a newer version, installs again by hand, and uninstalls.
-import base64, hashlib, http.server, json, os, queue, subprocess, sys, threading, time, traceback, urllib.request, winreg
+import psutil, base64, hashlib, http.server, json, os, queue, subprocess, sys, threading, time, traceback, urllib.request, winreg
 os.makedirs('shots', exist_ok=True); sys.stdout.reconfigure(line_buffering=True, encoding='utf-8')
-home = os.path.abspath('wt'); feed = {}; bad = []; full = '--tools' in sys.argv and '--quick' not in sys.argv
+home = os.path.abspath('wt'); feed = {}; bad = []; part_ = [a for a in sys.argv[1:] if not a.startswith('-')] # only these parts, if any are named
 class Feed(http.server.BaseHTTPRequestHandler):
     def log_message(s, *a): pass
     def do_GET(s):
@@ -27,8 +27,19 @@ def until(f, sec, what):
 def call(path, data=None, wait=30):
     x = json.load(open(live)); r = urllib.request.Request(f"http://{x['host']}/api/{path}", headers={'X-Key': x['key'], 'Content-Type': 'application/json'}, data=None if data is None else json.dumps(data).encode()); return json.load(urllib.request.urlopen(r, timeout=wait))
 def ver(): return subprocess.run([exe, '--version'], capture_output=True, text=True, timeout=30).stdout.strip()
+def busy(): # what the machine is doing, to tell a slow app from a swamped test machine
+    l = []
+    for p in psutil.process_iter(['name']):
+        try: p.cpu_percent(); l.append(p)
+        except Exception: pass
+    time.sleep(1); o = []
+    for p in l:
+        try: o.append((p.cpu_percent(), p.info['name'], p.memory_info().rss >> 20))
+        except Exception: pass
+    return f"{psutil.virtual_memory().available >> 20} MB free; " + ', '.join(f'{n} {c:.0f}% {m}MB' for c, n, m in sorted(o, reverse=True)[:5])
 def part(name, f):
-    t = time.time(); print('=====', name)
+    if part_ and name.split()[0] not in part_: return
+    print('  machine:', busy()); t = time.time(); print('=====', name)
     try: f(); print('  ok,', round(time.time() - t), 'seconds')
     except Exception as e: bad.append(f'{name}: {e}'); traceback.print_exc(file=sys.stdout)
 def install():
@@ -45,6 +56,7 @@ def game(k):
     if k in ('race', 'derby'): shot('2-' + k)
     e, t = tool('test_game', seconds=6, keys=['w']); assert not e and 'No errors.' in t, t[:300]
 def finished(): # with the editor still open, as when someone presses Make the .exe
+    if not os.path.exists(os.path.join(home, 'home', 'Projects', 'Try race')): tool('new_game', name='Try race', start_from='race'); time.sleep(4)
     call('project/save', {'id': 'Try race', 'project': call('project?id=Try%20race')}); t = time.time(); r = call('export', {'id': 'Try race'}, 200); g = r['path']; print('  made', g, r['size'], 'bytes in', round(time.time() - t, 1), 'seconds'); t = time.time(); v = subprocess.run([g, '--version'], capture_output=True, text=True, timeout=200).stdout.strip(); print('  first start took', round(time.time() - t, 1), v)
     d = os.path.join(home, 'Crate Engine games', 'Try race'); os.makedirs(d, exist_ok=True); open(os.path.join(d, 'save.json'), 'w').write('{"pref":{"quality":"low"}}') # there's no graphics card here
     p = subprocess.Popen([g], env=env); time.sleep(20); shot('3-game-start'); keys(p.pid, '{ENTER}'); time.sleep(25); shot('4-game-playing'); assert p.poll() is None, 'it closed by itself'; p.kill()
@@ -60,11 +72,12 @@ def close(): # like pressing the X
 def byhand():
     p = subprocess.Popen([setup, '/NOLM'], env=env); time.sleep(5); shot('5-setup'); keys(p.pid, '{ENTER}'); time.sleep(2); shot('6-setup-tools'); keys(p.pid, '{ENTER}'); until(lambda: ver() == open('version.go').read().split('"')[1], 90, 'the files'); time.sleep(4); shot('7-setup-done'); p.kill()
 def lmstudio(): r = subprocess.run([setup, '/S'], env=env, timeout=900); f = [os.path.expandvars(x) for x in (r'%LOCALAPPDATA%\Programs\LM Studio\LM Studio.exe', r'%PROGRAMFILES%\LM Studio\LM Studio.exe')]; print('  installer said', r.returncode, 'and LM Studio is', [x for x in f if os.path.exists(x)] or 'NOT THERE'); assert any(map(os.path.exists, f)), 'LM Studio did not install'
-def uninstall(): subprocess.run([os.path.join(where, 'Uninstall.exe'), '/S'], env=env); until(lambda: not os.path.exists(exe) and not os.path.exists(lnk), 60, 'it to go away'); assert os.path.exists(os.path.join(home, 'home', 'Projects', 'Try race', 'project.json')), 'it deleted a game'
+def uninstall():
+    d = os.path.join(home, 'home', 'Projects', 'Try race'); os.makedirs(d, exist_ok=True); open(os.path.join(d, 'project.json'), 'a').close()
+    subprocess.run([os.path.join(where, 'Uninstall.exe'), '/S'], env=env); until(lambda: not os.path.exists(exe) and not os.path.exists(lnk), 60, 'it to go away'); assert os.path.exists(os.path.join(home, 'home', 'Projects', 'Try race', 'project.json')), 'it deleted a game'
 part('install', install); part('window', window)
-quick = '--quick' in sys.argv
-for k in ['race'] if quick else ['race', 'drag', 'stunt', 'derby', 'getaway', 'coins', 'shootout']: part('game ' + k, lambda: game(k))
-part('finished game', finished); part('export from a script', script); part('update by itself', update); part('close', close); part('install by hand', byhand)
-if full: part('LM Studio', lmstudio)
+for k in ['race', 'drag', 'stunt', 'derby', 'getaway', 'coins', 'shootout']: part('game ' + k, lambda: game(k))
+part('finished game', finished); part('export from a script', script); part('update by itself', update); part('close', close); part('byhand, the installer', byhand)
+part('LM Studio', lmstudio)
 part('uninstall', uninstall); subprocess.run(['taskkill', '/F', '/IM', 'CrateEngine.exe'], capture_output=True); subprocess.run(['taskkill', '/F', '/IM', 'msedgewebview2.exe'], capture_output=True)
 print('RESULT', 'all good' if not bad else '\n  '.join(['problems:'] + bad)); sys.stdout.flush(); os._exit(1 if bad else 0)
