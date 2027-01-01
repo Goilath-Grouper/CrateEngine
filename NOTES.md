@@ -1,3 +1,20 @@
+## 1.4.0
+
+Real weather, and a clock that means something. Your games carry over.
+- **Live weather**: pick Live and the scene gets a climate of its own, with fronts, warm and cold days, wind and a forecast. Choose from six climates, such as desert, tropical or the cold north.
+- **Time**: drag a bar to any hour, or use the real time. Set how long a day lasts, the season, and how many days a season takes. Watch a day go by shows it in the editor.
+- **Sun and moon** follow the hour and the season. The moon has phases.
+- **New weather**: cloudy, windy, hail, blizzards and sandstorms, plus rainbows, lightning bolts and the shadows of clouds.
+- **The ground remembers**: rain fills puddles that dry out or freeze, and snow piles up and melts. Ice and deep water make cars slide.
+- **Wind** bends trees and pushes cars, smoke, rain and light objects.
+- **Seasons** turn the leaves and the grass.
+- **Rules** can wait for an hour, sunrise or sunset, a new day, the weather or the temperature. They can also set the clock, let time pass, and change the season or the wind.
+- **Only here at certain hours**: a new ability, for shops that close and lamps that come on.
+- **On screen**: Show clock and weather, in the scene's settings. Screens can show them too.
+- Scripts have onTime, onWeather and game.forecast. There is a new lesson about them.
+- New starter game: **Four seasons**. Open city now has live weather.
+- Weather now shows in the editor, and rain no longer falls around you under a roof.
+
 ## 1.3.1
 
 - Snow on a road leaves the wheel tracks and the painted lines showing, so you can see where you're going.

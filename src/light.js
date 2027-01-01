@@ -5,11 +5,12 @@ const V = THREE.Vector3, { ShaderChunk: C, ShaderLib: L } = THREE;
 
 // ---------- the sun's shadow: up to four maps in one picture, each covering a bigger area than the last ----------
 // Every material reads the same two lists, so they're filled in right before the shadow is drawn.
+export const CLOUD = new Float32Array(4); // the shadows of clouds: where they've drifted to, how dark, how big
 const CAS = new Float32Array(16), INFO = new Float32Array(4), DEEP = 1200;
-for (const n in L) if (L[n].uniforms?.directionalShadowMatrix) { L[n].uniforms.sunCas = { value: CAS }; L[n].uniforms.sunInfo = { value: INFO }; }
+for (const n in L) if (L[n].uniforms?.directionalShadowMatrix) { L[n].uniforms.sunCas = { value: CAS }; L[n].uniforms.sunInfo = { value: INFO }; L[n].uniforms.sunCloud = { value: CLOUD }; }
 C.shadowmap_pars_vertex = C.shadowmap_pars_vertex.replace('varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];', 'varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];\nvarying vec3 vSunN;');
 C.shadowmap_vertex = C.shadowmap_vertex.replace('#if NUM_DIR_LIGHT_SHADOWS > 0', '#if NUM_DIR_LIGHT_SHADOWS > 0\nvSunN=(directionalShadowMatrix[0]*vec4(shadowWorldNormal,0.)).xyz;');
-C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace('varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];', 'varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];\nvarying vec3 vSunN;\nuniform vec4 sunCas[4];\nuniform vec4 sunInfo;').replace(/#endif\s*$/, `
+C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace('varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];', 'varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];\nvarying vec3 vSunN;\nuniform vec4 sunCas[4];\nuniform vec4 sunInfo;\nuniform vec4 sunCloud;').replace(/#endif\s*$/, `
 #if NUM_DIR_LIGHT_SHADOWS > 0 && defined( SHADOWMAP_TYPE_PCF )
 float sunAt(sampler2DShadow m,vec2 q,float z,int i){vec2 e=vec2(2.,sunInfo.x>2.5?2.:1.);return texture(m,vec3((clamp(q,.002,.998)+vec2(float(i%2),float(i/2)))/e,z));}
 float sunIn(sampler2DShadow m,vec3 c,int i,float phi){
@@ -17,11 +18,14 @@ float sunIn(sampler2DShadow m,vec3 c,int i,float phi){
   float pen=t*1.5;int n=int(sunInfo.z);
   if(n>6){float far=0.,d=.3;for(int j=0;j<5;j++){vec2 o=vogelDiskSample(j,5,phi)*(d*sunInfo.y*1.6+t)*M;float a=1.-sunAt(m,q+o,z-d/${DEEP.toFixed(1)},i);far=max(far,a*d*1.7);d*=3.2;}pen=clamp(far*sunInfo.y,t*1.1,min(t*26.,.7));}
   float s=0.;for(int j=0;j<n;j++)s+=sunAt(m,q+vogelDiskSample(j,n,phi)*pen*M,z,i);return s/float(n);}
-float sunShadow(sampler2DShadow m,vec4 c4,DirectionalLightShadow d){
+float sunH(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+float sunV(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(sunH(i),sunH(i+vec2(1,0)),f.x),mix(sunH(i+vec2(0,1)),sunH(i+vec2(1,1)),f.x),f.y);}
+float sunShade(sampler2DShadow m,vec4 c4,DirectionalLightShadow d){
   if(sunInfo.x<.5)return getShadow(m,d.shadowMapSize,d.shadowIntensity,d.shadowBias,d.shadowRadius,c4);
   vec3 c=c4.xyz;int n=int(sunInfo.x);if(c.z>=1.||c.z<=0.)return 1.;float phi=interleavedGradientNoise(gl_FragCoord.xy)*PI2;
   for(int i=0;i<n;i++){vec2 q=abs(c.xy*sunCas[i].x+sunCas[i].yz-.5);float e=max(q.x,q.y);if(e<.49){float w=smoothstep(.42,.488,e),s=sunIn(m,c,i,phi);if(w>0.)s=mix(s,i+1<n?sunIn(m,c,i+1,phi):1.,w);return s;}}
   return 1.;}
+float sunShadow(sampler2DShadow m,vec4 c4,DirectionalLightShadow d){float s=sunShade(m,c4,d);if(sunCloud.z>.01&&sunInfo.x>.5){vec2 p=((c4.xy-.5)/sunInfo.w+sunCloud.xy)*sunCloud.w;s*=1.-sunCloud.z*smoothstep(.42,.66,sunV(p)*.64+sunV(p*2.3+7.)*.36);}return s;}
 #endif
 #endif
 `);
@@ -58,10 +62,11 @@ export class SunShadow extends THREE.DirectionalLight {
         if (i) s._updateMatrix(c, M1, this.fr[i]); else s._updateMatrix(c, s.matrix, this.fr[0]); this.fr[i].least = i ? S * .0034 : 0; }
       CAS[i * 4] = S0 / S; CAS[i * 4 + 1] = .5 - .5 * S0 / S + (a0.x - a.x) / (2 * S); CAS[i * 4 + 2] = .5 - .5 * S0 / S + (a0.y - a.y) / (2 * S); CAS[i * 4 + 3] = S * 2 / this.tile;
     }
+    const w = this.drift; if (w) { C1.copy(w).applyQuaternion(Q1.copy(this.turn).invert()); CLOUD[0] = a0.x + C1.x; CLOUD[1] = a0.y + C1.y; CLOUD[2] = this.shade || 0; CLOUD[3] = 1 / 150; } else CLOUD[2] = 0;
     INFO[0] = this.n; INFO[1] = this.soft; INFO[2] = this.taps; INFO[3] = 1 / (2 * S0);
   }
 }
-const M1 = new THREE.Matrix4(), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), F = new V(), C0 = new V();
+const M1 = new THREE.Matrix4(), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), F = new V(), C0 = new V(), C1 = new V();
 
 // ---------- corners and contact: darkens the places light has trouble reaching ----------
 const VS = 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';

@@ -56,7 +56,7 @@ def window():
     m = subprocess.Popen([exe, '--mcp'], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8'); threading.Thread(target=lambda: [q.put(l) for l in m.stdout], daemon=True).start()
 def game(k):
     e, t = tool('new_game', name='Try ' + k, start_from=k); assert not e, t; time.sleep(3)
-    if k in ('race', 'derby', 'ladder', 'city', 'yard'): shot('2-' + k)
+    if k in ('race', 'derby', 'ladder', 'city', 'yard', 'seasons'): shot('2-' + k)
     e, t = tool('test_game', seconds=6, keys=['w']); assert not e and 'No errors.' in t, t[:300]
 def finished(): # with the editor still open, as when someone presses Make the .exe
     if not os.path.exists(os.path.join(home, 'home', 'Projects', 'Try race')): tool('new_game', name='Try race', start_from='race'); time.sleep(4)
@@ -86,7 +86,7 @@ def uninstall():
     subprocess.run([os.path.join(where, 'Uninstall.exe'), '/S'], env=env); until(lambda: not os.path.exists(exe) and not os.path.exists(lnk), 60, 'it to go away'); assert os.path.exists(os.path.join(home, 'home', 'Projects', 'Try race', 'project.json')), 'it deleted a game'
 part('install', install); part('window', window)
 for k in ['race', 'drag', 'stunt', 'derby', 'getaway', 'coins', 'shootout']: part('game ' + k, lambda: game(k))
-for k in ['ladder', 'city', 'rally', 'grudge', 'duel', 'yard']: part('bigger ' + k, lambda: game(k))
+for k in ['ladder', 'city', 'rally', 'grudge', 'duel', 'yard', 'seasons']: part('bigger ' + k, lambda: game(k))
 part('newer things', newer)
 part('finished game', finished); part('export from a script', script); part('update by itself', update); part('close', close); part('byhand, the installer', byhand)
 part('LM Studio', lmstudio)

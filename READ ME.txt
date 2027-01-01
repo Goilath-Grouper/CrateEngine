@@ -52,6 +52,20 @@ Water:       light things float, heavy ones sink
 Crash damage: in the scene's settings. R puts a lost wheel back on.
 The starter game Test yard shows all of it.
 
+TIME AND WEATHER
+In the scene's settings, with nothing selected:
+  Starts at:   drag the bar to any hour, or use the real time
+  A day lasts: minutes for a whole day. 0 stops the clock.
+  Weather:     Live is a real climate, with fronts, wind, warm days
+               and frost. It comes with a forecast.
+  Pattern:     a number gives the same weather every time
+Rain makes puddles that dry or freeze. Snow piles up and melts.
+Strong wind pushes cars, trees, smoke and light things.
+Rules can wait for an hour, sunset, the weather or the temperature.
+Abilities, Only here at certain hours: shops that open and close
+Texts can hold {clock}, {weather}, {temperature} and {forecast}
+The starter game Four seasons shows all of it.
+
 LOOKS
 Texture:     26 to pick from, or Add your own picture
 Texture size: metres one repeat covers. 0 keeps its natural size.

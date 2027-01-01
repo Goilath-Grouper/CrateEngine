@@ -67,8 +67,12 @@ export function textures(name) {
 // Hides the repeat, adds big slow stains, and gets wet, puddled or snowed on.
 let low = false; // Low graphics leaves out the parts that take the most work
 export const plainly = (v, scene) => { if (low === v) return; low = v; scene?.traverse(m => { for (const k of [].concat(m.material || [])) if (k.userData?.surf) k.needsUpdate = true; }); };
-export const AIR = { value: new THREE.Vector4(0, 0, 0, 0) }; // time, how hard it rains
-const PARS = `uniform vec4 sfA;uniform vec4 sfW;uniform vec4 sfR;uniform vec4 sfAir;uniform float sfG;
+export const AIR = { value: new THREE.Vector4(0, 0, 0, 0) }; // time, how hard it rains, how frozen the puddles are, how hard it blows
+export const LEAF = { value: new THREE.Vector4(1, 1, 1, 0) }; // what the season does to leaves and grass: a colour and how much of it
+export function season(clim, t) { // leaves turn in the fall, grass goes dull in winter
+  const d = clim.yearDay(t), S = (a, b) => { const x = Math.min(1, Math.max(0, (d - a) / (b - a))); return x * x * (3 - 2 * x); }; if (clim.still) { LEAF.value.w = 0; return; } const fall = S(255, 290), bare = S(315, 345), back = d < 200 ? 1 - S(48, 74) : 0, w = Math.max(bare, back); LEAF.value.set(.95 - .35 * w, .5 - .04 * w, .16 + .16 * w, Math.max(fall, w));
+}
+const PARS = `uniform vec4 sfA;uniform vec4 sfW;uniform vec4 sfR;uniform vec4 sfAir;uniform float sfG;uniform vec4 sfLeaf;
 float sfH(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float sfV(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(sfH(i),sfH(i+vec2(1,0)),f.x),mix(sfH(i+vec2(0,1)),sfH(i+vec2(1,1)),f.x),f.y);}
 float sfTrk=0.;vec2 sfO,sfP,sfX,sfY,sfF=vec2(1);float sfM=0.;vec4 sfN;float sfPud=0.,sfSnow=0.,sfWet=0.,sfDry=0.;
@@ -97,7 +101,7 @@ float b1=sfV(w*.045+3.),b2=sfV(w*.17+9.),b3=sfV(w*.7+5.),g=b1*.5+b2*.32+b3*.18;
 #endif
 
   vec3 tint=diffuseColor.rgb;if(sfG>0.)tint*=mix(vec3(1.02,1.,1.),vec3(1.4,1.1,.8),smoothstep(.35,.75,b1*.55+b2*.45)*sfG);
-  diffuseColor.rgb=s.rgb*mix(vec3(1.),tint,s.a)*(1.+(g-.5)*2.*sfA.z);sfDry=1.-s.a;
+  if(sfG>0.)tint=mix(tint,dot(tint,vec3(.3,.6,.1))*vec3(1.5,1.05,.5),sfLeaf.w*.62*sfG);diffuseColor.rgb=s.rgb*mix(vec3(1.),tint,s.a)*(1.+(g-.5)*2.*sfA.z);sfDry=1.-s.a;
   float up=clamp(normalize(transformNormalByInverseViewMatrix(normalize(vNormal),viewMatrix)).y,0.,1.);if(!gl_FrontFacing)up=0.;
   if(sfR.x>0.){ float W=sfR.x,x=w.x-.922-W,y=w.y,e=W-abs(x),n=sfV(vec2(x*1.3,y*.4)),f=
 #ifdef SF_LOW
@@ -122,29 +126,31 @@ diffuseColor.rgb*=1.-.13*exp(-l*l/.1)*sfV(vec2(3.,y*.08))*(.5+f*.7);
       vec2 pc=vec2(floor((x+W)/L),floor(y/9.)),pq=vec2(fract((x+W)/L),fract(y/9.));if(sfH(pc+2.)>.9){float z=1.5+2.5*sfH(pc+4.);vec2 a=abs(pq-vec2(.5,.5))*vec2(L,9.)-vec2(L*.36,z);float t=max(a.x,a.y)+(f-.5)*.04;diffuseColor.rgb*=1.-(.2*smoothstep(.02,-.02,t)+.3*smoothstep(.045,0.,abs(t)))*sfR.z;}
 #endif
     } else if(sfR.y<2.5){ float c=abs(abs(x)-.85),k=smoothstep(.55,.1,c+(n-.5)*.35);diffuseColor.rgb*=1.-.2*k;sfN.a-=.03*k;float d=smoothstep(1.1,.1,e+(f-.5)*.8);diffuseColor.rgb*=1.+.16*d+.1*smoothstep(.5,.1,abs(x)+(n-.5)*.4); } }
-  if(sfR.y>8.)sfTrk=.93;sfWet=sfW.x*mix(.5,1.,up);if(sfW.x>0.){ float lum=dot(s.rgb,vec3(.33)),z=sfV(w*.21+17.)*.62+sfV(w*.83+2.)*.38;sfPud=smoothstep(.0,.07,z-(1.02-sfW.x*.5)-(1.-sfW.z)*.34-lum*.05)*smoothstep(.93,.985,up);diffuseColor.rgb*=1.-.45*sfWet*(1.-.25*sfPud);diffuseColor.rgb*=1.-.3*sfPud; }
+  if(sfR.y>8.)sfTrk=.93;sfWet=sfW.x*mix(.5,1.,up);if(sfW.x>0.||sfW.w>0.){ float lum=dot(s.rgb,vec3(.33)),z=sfV(w*.21+17.)*.62+sfV(w*.83+2.)*.38;sfPud=smoothstep(.0,.07,z-(1.02-sfW.w*.5)-(1.-sfW.z)*.34-lum*.05)*smoothstep(.93,.985,up);diffuseColor.rgb*=1.-.45*sfWet*(1.-.25*sfPud);diffuseColor.rgb*=1.-.3*sfPud;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.58,.64)*(.8+.4*z),sfPud*sfAir.z*.55); }
+  if(sfG>0.&&sfAir.w>0.){vec2 q=w*.06-vec2(.9,.55)*sfAir.x*(.25+sfAir.w*.9);diffuseColor.rgb*=1.+(sfV(q)*.65+sfV(q*2.7)*.35-.5)*sfAir.w*.42;}
   if(sfW.y>0.){ float z=sfV(w*.5)*.45+sfV(w*2.3+4.)*.35+sfV(w*9.)*.2;sfSnow=smoothstep(0.,.16,sfW.y*(1.35-sfTrk)*smoothstep(.45,.85,up)-z*.95);if(sfTrk>0.)sfSnow*=.86;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.89,.93)*(.93+.1*z),sfSnow); }
 }
 #endif
 `, ROUGH = `
 float roughnessFactor=roughness;
 #ifdef USE_MAP
-roughnessFactor=clamp(roughness*sfN.a*2.,.035,1.);{float l=min(length(sfN.xyz*2.-1.),1.);roughnessFactor=min(1.,sqrt(roughnessFactor*roughnessFactor+max(0.,.992-l)*1.1));}roughnessFactor=mix(roughnessFactor,min(roughnessFactor,.34),sfWet*.85);roughnessFactor=mix(roughnessFactor,.045,sfPud);roughnessFactor=mix(roughnessFactor,.82,sfSnow);
+roughnessFactor=clamp(roughness*sfN.a*2.,.035,1.);{float l=min(length(sfN.xyz*2.-1.),1.);roughnessFactor=min(1.,sqrt(roughnessFactor*roughnessFactor+max(0.,.992-l)*1.1));}roughnessFactor=mix(roughnessFactor,min(roughnessFactor,.34),sfWet*.85);roughnessFactor=mix(roughnessFactor,mix(.045,.14,sfAir.z),sfPud);roughnessFactor=mix(roughnessFactor,.82,sfSnow);
 #endif
 `, NORM = `
 #ifdef USE_NORMALMAP_TANGENTSPACE
-{ vec3 mapN=sfN.xyz*2.-1.;mapN.xy*=sfF*normalScale*(1.-.35*sfWet)*(1.-.98*sfPud)*(1.-.6*sfSnow);if(sfPud>.01&&sfAir.y>0.)mapN.xy+=sfRing(vMapUv*sfA.w,sfAir.x).xy*.28*sfPud*sfAir.y;normal=normalize(tbn*mapN); }
+{ vec3 mapN=sfN.xyz*2.-1.;mapN.xy*=sfF*normalScale*(1.-.35*sfWet)*(1.-.98*sfPud)*(1.-.6*sfSnow);if(sfPud>.01&&sfAir.y*(1.-sfAir.z)>0.)mapN.xy+=sfRing(vMapUv*sfA.w,sfAir.x).xy*.28*sfPud*sfAir.y;normal=normalize(tbn*mapN); }
 #endif
 `;
+export function soakAll(root, wet, white, pool) { root?.traverse(m => { for (const k of [].concat(m.material || [])) { const w = k.userData?.surf?.sfW.value; if (w) { w.x = wet; w.y = white; w.w = pool; } } }); }
 export function dress(m, name, { road = null, macro = null, grassy = name === 'grass' ? 1 : 0, puddles = grassy || name === 'sand' || name === 'gravel' ? .35 : name === 'dirt' ? .75 : 1 } = {}) {
-  const t = T[name]; if (!t) return m; const u = m.userData.surf = { sfA: { value: new THREE.Vector4(t[2], t[3], macro ?? t[4], t[0]) }, sfW: { value: new THREE.Vector4(0, 0, puddles, 0) }, sfR: { value: new THREE.Vector4(...(road || [0, 0, 0]), 0) }, sfG: { value: grassy }, sfAir: AIR };
+  const t = T[name]; if (!t) return m; const u = m.userData.surf = { sfA: { value: new THREE.Vector4(t[2], t[3], macro ?? t[4], t[0]) }, sfW: { value: new THREE.Vector4(0, 0, puddles, 0) }, sfR: { value: new THREE.Vector4(...(road || [0, 0, 0]), 0) }, sfG: { value: grassy }, sfAir: AIR, sfLeaf: LEAF };
   m.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + (low ? '#define SF_LOW\n' : '') + PARS).replace('#include <map_fragment>', MAP).replace('#include <roughnessmap_fragment>', ROUGH).replace('#include <normal_fragment_maps>', NORM).replace('#include <metalnessmap_fragment>', 'float metalnessFactor=metalness*(1.-.9*sfDry)*(1.-sfSnow);'); };
   m.customProgramCacheKey = () => low ? 'surface low' : 'surface'; const how = { road, macro, grassy, puddles }; m.clone = function () { const k = new this.constructor().copy(this); dress(k, name, how); k.userData.surf.sfW.value.copy(u.sfW.value); return k; }; return m;
 }
 
 // ---------- hills: grass on the flat, rock on the steep parts, and something else up high ----------
 export function hillMaterial(o) {
-  const hsl = new THREE.Color(o.color).getHSL({}), base = hsl.s < .14 || hsl.l > .82 ? hsl.l > .6 ? 'snow' : 'gravel' : hsl.h > .17 && hsl.h < .5 ? 'grass' : hsl.l > .55 ? 'sand' : 'dirt', green = base === 'grass' ? 1 : 0, g = textures(base), r = textures('rock'), c = k => new THREE.Color(k), u = { hG: { value: c(o.color).multiplyScalar(1.28) }, hR: { value: c(o.rock).multiplyScalar(1.28) }, hT: { value: c(o.top).multiplyScalar(1.15) }, hHi: { value: Math.max(12, o.hills * 1.3) }, rM: { value: r.map }, rN: { value: r.normalMap }, sfA: { value: new THREE.Vector4(1, 1, .3, 5) }, sfW: { value: new THREE.Vector4(0, 0, .6, 0) }, sfR: { value: new THREE.Vector4() }, sfG: { value: green }, sfAir: AIR };
+  const hsl = new THREE.Color(o.color).getHSL({}), base = hsl.s < .14 || hsl.l > .82 ? hsl.l > .6 ? 'snow' : 'gravel' : hsl.h > .17 && hsl.h < .5 ? 'grass' : hsl.l > .55 ? 'sand' : 'dirt', green = base === 'grass' ? 1 : 0, g = textures(base), r = textures('rock'), c = k => new THREE.Color(k), u = { hG: { value: c(o.color).multiplyScalar(1.28) }, hR: { value: c(o.rock).multiplyScalar(1.28) }, hT: { value: c(o.top).multiplyScalar(1.15) }, hHi: { value: Math.max(12, o.hills * 1.3) }, rM: { value: r.map }, rN: { value: r.normalMap }, sfA: { value: new THREE.Vector4(1, 1, .3, 5) }, sfW: { value: new THREE.Vector4(0, 0, .6, 0) }, sfR: { value: new THREE.Vector4() }, sfG: { value: green }, sfAir: AIR, sfLeaf: LEAF };
   const m = new THREE.MeshStandardMaterial({ map: g.map, normalMap: g.normalMap, roughness: .96, side: THREE.DoubleSide }); m.userData.surf = u;
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 hP,hN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nhP=position;hN=normal;');
@@ -152,7 +158,7 @@ export function hillMaterial(o) {
 { vec3 N=normalize(hN),p=hP;vec2 w=p.xz;sfSet(w*.2);sfM=smoothstep(.3,.7,sfM);vec4 a=sfT(map,w*.2),an=sfT(normalMap,w*.2);float slope=1.-N.y,b1=sfV(w*.03),b2=sfV(w*.13+7.),b3=sfV(w*.6+3.),n=b2*.5+b3*.5,g=b1*.5+b2*.32+b3*.18;
   float hi=smoothstep(hHi,hHi+5.,p.y+(b2-.5)*7.+b3*2.5)*(slope<.35?1.:.3),lum=dot(a.rgb,vec3(.33));
   float k=smoothstep(-.06,.06,slope-(.13+(n-.5)*.16)-.05+(.35-lum)*.08);vec3 gc=a.rgb*hG*mix(vec3(1.),mix(vec3(1.,1.,.96),vec3(1.38,1.1,.78),smoothstep(.35,.75,b1*.55+b2*.45)),sfG);
-  float bare=smoothstep(.07,.15,slope+(b3-.5)*.06)*(1.-k);gc=mix(gc,a.rgb*vec3(.62,.47,.32)*1.1,bare*.55*sfG);gc=mix(gc,vec3(.9)*hT*(.9+.12*b3),hi);hB=vec3(an.xy*2.-1.,0.)*mix(.8,.25,hi);sfN=vec4(0,0,1,.5);
+  gc=mix(gc,dot(gc,vec3(.3,.6,.1))*vec3(1.5,1.05,.5),sfLeaf.w*.62*sfG);float bare=smoothstep(.07,.15,slope+(b3-.5)*.06)*(1.-k);gc=mix(gc,a.rgb*vec3(.62,.47,.32)*1.1,bare*.55*sfG);gc=mix(gc,vec3(.9)*hT*(.9+.12*b3),hi);hB=vec3(an.xy*2.-1.,0.)*mix(.8,.25,hi);sfN=vec4(0,0,1,.5);
   hB=normalize(N+vec3(hB.x,0.,hB.y));
   if(k>.002){vec3 q=pow(abs(N),vec3(4.));q/=q.x+q.y+q.z;sfM=0.;vec4 c=vec4(0);vec3 m=vec3(0);if(q.x>.02){vec2 u=p.zy*.2;sfSet(u);sfM=smoothstep(.3,.7,sfM);c+=sfT(rM,u)*q.x;vec2 z=sfT(rN,u).xy*2.-1.;m+=vec3(0.,z.y,z.x)*q.x;}if(q.y>.02){vec2 u=p.xz*.2;sfSet(u);sfM=smoothstep(.3,.7,sfM);c+=sfT(rM,u)*q.y;vec2 z=sfT(rN,u).xy*2.-1.;m+=vec3(z.x,0.,z.y)*q.y;}if(q.z>.02){vec2 u=p.xy*.2;sfSet(u);sfM=smoothstep(.3,.7,sfM);c+=sfT(rM,u)*q.z;vec2 z=sfT(rN,u).xy*2.-1.;m+=vec3(z.x,z.y,0.)*q.z;}
     vec3 rc=c.rgb*hR*(.85+.3*b2);rc=mix(rc,vec3(.9)*hT,hi*.7);gc=mix(gc,rc,k);hB=normalize(mix(hB,normalize(N+m),k));}

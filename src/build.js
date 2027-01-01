@@ -5,7 +5,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { unpackHeights, packHeights } from './data.js';
 import { SunShadow } from './light.js';
-import { textures, drawOn, dress, hillMaterial, isSurface, TILE, AIR } from './surface.js';
+import { Climate, KINDS } from './climate.js';
+import { textures, drawOn, dress, hillMaterial, isSurface, TILE, AIR, LEAF, season } from './surface.js';
 
 const V = THREE.Vector3;
 export const rad = Math.PI / 180;
@@ -150,12 +151,24 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), models = new 
 export let getFile = async path => { const r = await fetch(path.startsWith('lib/') ? '/' + path : path); if (!r.ok) throw Error(`Couldn't find ${path}`); return r.arrayBuffer(); };
 export const setFiles = f => { getFile = f; };
 export const forget = path => models.delete(path);
+export const SWAY = { value: new THREE.Vector4(0, 0, 0, 0) }; // wind across, time, wind along, strength
+function bend(m, s) { // how far each point of a tree may move: nothing at the foot, most at the top
+  s.updateMatrixWorld(true); const b = s.userData.tall ||= new THREE.Box3().setFromObject(s), p = m.geometry.attributes.position, a = new Float32Array(p.count), v = new V(), H = b.max.y - b.min.y; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); const y = (v.y - b.min.y) / H; a[i] = Math.pow(Math.max(0, y), 1.7) * Math.min(1.4, H * .2) + Math.hypot(v.x, v.z) * .03 * y; } m.geometry.setAttribute('sway', new THREE.BufferAttribute(a, 1));
+}
+export const COAT = { value: 0 }; // how much snow lies on the trees
+function swaying(k, turns) { if (k.userData.sways) return; k.userData.sways = true; k.onBeforeCompile = s => { s.uniforms.swayW = SWAY; s.uniforms.leafC = LEAF; s.uniforms.coat = COAT; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 leafC;uniform float coat;').replace('#include <map_fragment>', `#include <map_fragment>
+{ float g=smoothstep(.0,.05,diffuseColor.g-max(diffuseColor.r,diffuseColor.b)*1.02);${turns ? 'diffuseColor.rgb=mix(diffuseColor.rgb,dot(diffuseColor.rgb,vec3(.3,.6,.1))*leafC.rgb*vec3(4.6,3.5,2.2),g*leafC.w*.9);' : ''}if(coat>0.){float u=normalize(transformNormalByInverseViewMatrix(normalize(vNormal),viewMatrix)).y*(gl_FrontFacing?1.:-1.);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.89,.93),coat*smoothstep(.15,.7,u)*.9);} }`); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float sway;uniform vec4 swayW;').replace('#include <begin_vertex>', `#include <begin_vertex>
+{ mat4 M=modelMatrix;
+#ifdef USE_INSTANCING
+M=M*instanceMatrix;
+#endif
+if(abs(determinant(mat3(M)))>1e-9){float h=M[3].x*.13+M[3].z*.17,t=swayW.y,e=swayW.w;vec3 d=vec3(swayW.x,0.,swayW.z);d/=max(length(d),.01);vec3 w=M[3].xyz+position;float a=(e*.55+e*.5*sin(t*(1.1+e*1.3)+h)+e*.22*sin(t*2.9+h*2.3))*sway;float f=sin(t*(3.+5.*e)+dot(position,vec3(5.1,3.7,4.3))+h*7.)*.05*(.25+e)*sway;transformed+=inverse(mat3(M))*(d*a+vec3(f,f*.5,-f)); } }`); }; k.customProgramCacheKey = () => turns ? 'sway leaf' : 'sway'; }
 export function loadModel(path) {
   if (!models.has(path)) models.set(path, getFile(path).then(b => loader.parseAsync(b.slice(0), '')).then(q => {
     const s = q.scene, own = q.parser.json.asset?.generator || ''; s.userData.clips = q.animations || [];
     s.traverse(m => {
       if (!m.isMesh) return; m.castShadow = m.receiveShadow = true; if (m.isSkinnedMesh) m.frustumCulled = false;
-      for (const k of [].concat(m.material)) { if (k.transparent) { m.castShadow = false; k.depthWrite = false; } else k.shadowSide = THREE.DoubleSide; if (k.map) k.map.anisotropy = 8; if (k.alphaTest > 0) k.side = THREE.DoubleSide; }
+      const leafy = /(^|\/)(tree|pine|palm|bush)\.glb$/.test(path); if (leafy) bend(m, s); for (const k of [].concat(m.material)) { if (leafy) swaying(k, /(tree|bush)\.glb$/.test(path)); if (k.transparent) { m.castShadow = false; k.depthWrite = false; } else k.shadowSide = THREE.DoubleSide; if (k.map) k.map.anisotropy = 8; if (k.alphaTest > 0) k.side = THREE.DoubleSide; }
     });
     s.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(s); s.userData.box = b; s.userData.own = own; return s;
   }).catch(e => { models.delete(path); throw e; }));
@@ -241,45 +254,57 @@ const SKY = {
   night: { top: '#050a1a', mid: '#16243d', low: '#0a0d14', sun: '#9db7e8', el: 48, az: -40, power: 1.1, amb: 1.5, cloud: .25, exp: 1.15, stars: 1 },
   overcast: { top: '#8d9aa3', mid: '#c4cbcd', low: '#6b6e69', sun: '#e9edf0', el: 60, az: 20, power: 1.4, amb: 1.15, cloud: .95, exp: 1 },
 };
-const HOURS = [[0, 'night'], [5, 'night'], [6.6, 'morning'], [9, 'day'], [16.5, 'day'], [18.8, 'sunset'], [20.6, 'night'], [24, 'night']];
+const DUSK = { top: '#2b3a69', mid: '#c0705a', low: '#37323a', sun: '#ff8f62', power: 0, amb: 1.25, cloud: .45, exp: 1.14, stars: .12 }, GLOOM = { top: '#17244d', mid: '#5a5070', low: '#1d1e29', sun: '#7f6f93', power: 0, amb: 2.1, cloud: .35, exp: 1.15, stars: .7 };
+// how the sky looks for how high the sun stands, in degrees
+const LADDER = [[-14, () => SKY.night], [-8, () => GLOOM], [-1.5, () => DUSK], [8, am => am ? SKY.morning : SKY.sunset], [17, am => am ? SKY.morning : SKY.sunset], [34, () => SKY.day], [91, () => SKY.day]];
 export const HOUR_OF = { morning: 7, day: 12, sunset: 18.8, night: 22, overcast: 12 };
-function skyAt(time, grey) { // mixes two times of day, then the clouds on top
-  let a, b, t = 0; if (typeof time === 'number') { const h = ((time % 24) + 24) % 24; let i = 0; while (i < HOURS.length - 2 && HOURS[i + 1][0] <= h) i++; a = SKY[HOURS[i][1]]; b = SKY[HOURS[i + 1][1]]; t = (h - HOURS[i][0]) / (HOURS[i + 1][0] - HOURS[i][0]); } else a = b = SKY[time] || SKY.day;
-  const k = {}, C = (p, q, x) => new THREE.Color(p).lerp(new THREE.Color(q), x); for (const q of ['top', 'mid', 'low', 'sun']) k[q] = C(a[q], b[q], t); for (const q of ['power', 'amb', 'cloud', 'exp', 'el']) k[q] = a[q] + (b[q] - a[q]) * t; k.az = a.az + (b.az - a.az) * t; k.stars = (a.stars || 0) + ((b.stars || 0) - (a.stars || 0)) * t; k.dark = k.stars;
+function skyAt(time, grey, clim, t0 = 0) { // mixes two times of day, then the clouds on top. clim knows where the sun is
+  let a, b, t = 0, sun = null, h = 0; if (typeof time === 'number') { h = ((time % 24) + 24) % 24; sun = clim.sun(t0, h); const am = h < 12; let i = 0; while (i < LADDER.length - 2 && LADDER[i + 1][0] <= sun.el) i++; a = LADDER[i][1](am); b = LADDER[i + 1][1](am); t = Math.min(1, Math.max(0, (sun.el - LADDER[i][0]) / (LADDER[i + 1][0] - LADDER[i][0]))); } else a = b = SKY[time] || SKY.day;
+  const k = {}, C = (p, q, x) => new THREE.Color(p).lerp(new THREE.Color(q), x); for (const q of ['top', 'mid', 'low', 'sun']) k[q] = C(a[q], b[q], t); for (const q of ['power', 'amb', 'cloud', 'exp']) k[q] = a[q] + (b[q] - a[q]) * t; k.el = a.el; k.az = a.az; k.phase = .5; k.stars = (a.stars || 0) + ((b.stars || 0) - (a.stars || 0)) * t; k.dark = k.stars;
+  if (sun) { // the sun goes down, and the moon takes over once it's really dark
+    const E = sun.el, S = (p, q, x) => { const u = Math.min(1, Math.max(0, (x - p) / (q - p))); return u * u * (3 - 2 * u); }; k.disc = sun;
+    if (E > -8) { k.el = Math.max(4, E); k.az = sun.az; k.power = (b.power || a.power) * S(-1.5, 5, E); k.sun.multiplyScalar(S(-8.5, -2, E)); k.glow = true; }
+    else { const r = clim.rise(t0), night = 2 * r, p = ((h - clim.set(t0) + 24) % 24) / night, ph = clim.moon(t0), lit = .5 - .5 * Math.cos(ph * 2 * Math.PI); k.el = 16 + 38 * Math.sin(Math.PI * Math.min(1, Math.max(0, p))); k.az = 75 - 150 * p; k.disc = { el: k.el, az: k.az }; k.phase = ph; const up = S(-8, -13, E); k.power = 1.1 * up * (.4 + .6 * lit); k.amb *= .82 + .18 * lit; k.sun.copy(new THREE.Color(SKY.night.sun)).multiplyScalar(up); }
+  } else k.disc = { el: k.el, az: k.az };
   if (grey > 0) { const o = SKY.overcast, d = 1 - k.stars * .88; for (const q of ['top', 'mid', 'low']) k[q].lerp(new THREE.Color(o[q]).multiplyScalar(d * (q === 'top' ? .8 : .92)), grey * .92); k.sun.lerp(new THREE.Color(o.sun), grey * .7); k.power *= 1 - grey * .68; k.cloud = k.cloud + (1.05 - k.cloud) * grey; k.stars *= 1 - grey; } return k;
 }
 export class World3D {
   constructor(renderer, scene) {
     drawOn(renderer); this.r = renderer; this.scene = scene; this.pm = new THREE.PMREMGenerator(renderer);
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, uniforms: { top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, low: { value: new THREE.Color() }, sun: { value: new THREE.Color() }, dir: { value: new V() }, cloud: { value: 0 }, stars: { value: 0 }, t: { value: 0 }, sunOn: { value: 1 } },
+      side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, uniforms: { off: { value: new THREE.Vector2() }, bolt: { value: new THREE.Vector3() }, phase: { value: .5 }, bow: { value: 0 }, sand: { value: 0 }, top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, low: { value: new THREE.Color() }, sun: { value: new THREE.Color() }, dir: { value: new V() }, cloud: { value: 0 }, stars: { value: 0 }, t: { value: 0 }, sunOn: { value: 1 } },
       vertexShader: 'varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position*100.,1.);gl_Position=p.xyww;}',
-      fragmentShader: `varying vec3 d;uniform vec3 top,mid,low,sun,dir;uniform float cloud,stars,t,sunOn;
+      fragmentShader: `varying vec3 d;uniform vec3 top,mid,low,sun,dir;uniform float cloud,stars,t,sunOn,phase,bow,sand;uniform vec2 off;uniform vec3 bolt;
         float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
         float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
         float fb(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*n(p);p=p*2.03+7.;a*=.5;}return s;}
         void main(){vec3 v=normalize(d);float y=v.y;vec3 c=y>0.?mix(mid,top,pow(clamp(y*1.25,0.,1.),.55)):mix(mid,low,clamp(-y*9.,0.,1.));
         float s=max(dot(v,dir),0.);c+=sun*(pow(s,8.)*.16+pow(s,80.)*.25);
-        if(y>.01){vec2 q=v.xz/(y+.13)*1.1+vec2(t*.004,t*.002);float k=fb(q),m=smoothstep(1.02-cloud*.75,1.34-cloud*.6,k+.28);float e=fb(q+dir.xz*.18);vec3 w=mix(mix(top,mid,.65)*.72,mix(mid,sun,.45)*1.12+pow(s,6.)*.3*sun,clamp(.55+(k-e)*2.4,0.,1.));c=mix(c,w,m*smoothstep(.01,.16,y)*.9);
+        if(y>.01){vec2 q=v.xz/(y+.13)*1.1+off;float k=fb(q),m=smoothstep(1.02-cloud*.75,1.34-cloud*.6,k+.28);float e=fb(q+dir.xz*.18);vec3 w=mix(mix(top,mid,.65)*.72,mix(mid,sun,.45)*1.12+pow(s,6.)*.3*sun,clamp(.55+(k-e)*2.4,0.,1.));w+=bolt.z*vec3(.75,.8,1.)*(.25+1.6*exp(-dot(v.xz/(y+.35)-bolt.xy,v.xz/(y+.35)-bolt.xy)*1.6));c=mix(c,w,m*smoothstep(.01,.16,y)*.9);
           if(stars>0.){vec2 g=floor(v.xz/(y+.35)*150.);float r=h(g);c+=stars*(1.-m)*step(.9965,r)*(.4+.6*h(g+3.))*smoothstep(.05,.3,y);}}
-        c+=sun*smoothstep(.99945,.99975,s)*mix(9.,2.5,stars)*sunOn;gl_FragColor=vec4(c,1.);
+        if(bow>0.){float b=degrees(acos(clamp(-dot(v,dir),-1.,1.)));vec3 r=vec3(smoothstep(1.2,0.,abs(b-42.4)),smoothstep(1.1,0.,abs(b-41.4)),smoothstep(1.1,0.,abs(b-40.4)));vec3 r2=vec3(smoothstep(1.6,0.,abs(b-50.4)),smoothstep(1.5,0.,abs(b-51.8)),smoothstep(1.5,0.,abs(b-53.)))*.35;c+=(r+r2)*bow*.3*smoothstep(-.02,.05,y)*(1.-smoothstep(.45,.8,y));}
+        {vec3 tx=normalize(vec3(-dir.z,0.,dir.x)+1e-5),ty=cross(dir,tx);vec2 m=vec2(dot(v,tx),dot(v,ty))/.0285;float r=dot(m,m),on=smoothstep(.99945,.99975,s);if(stars>.5){float x=sqrt(max(0.,1.-m.y*m.y)),e=cos(phase*6.28318)*x,lit=phase<.5?smoothstep(e-.12,e+.12,m.x):smoothstep(-e+.12,-e-.12,m.x);on=smoothstep(1.02,.9,r)*(.04+.96*lit)*(.8+.3*n(m*3.1+5.)-.25*n(m*1.6+2.))*step(0.,dot(v,dir));}c+=sun*on*mix(9.,2.5,stars)*sunOn;}
+        c=mix(c,vec3(.62,.42,.22)*(.35+.9*dot(top,vec3(.33))+.35*dot(mid,vec3(.33))),sand*(1.-.45*clamp(y*1.6,0.,1.)));gl_FragColor=vec4(c,1.);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }`,
     }));
-    this.dome.frustumCulled = false; this.dome.renderOrder = -1000; scene.add(this.dome);
+    this.clim = new Climate(); this.now = 0; this.dome.frustumCulled = false; this.dome.renderOrder = -1000; scene.add(this.dome);
     this.sun = new SunShadow(); this.sun.gl = renderer; scene.add(this.sun, this.sun.target);
     this.dir = new V(0, 1, 0); this.shadow(1024, 4, 8);
   }
   shadow(px, n = 4, taps = 14) { this.px = px; this.sun.setup(px, n, taps); } // size of each map, how many, and how smooth the edges are
   // light sets the sky from a time of day (a name, or an hour) and how grey the weather is, 0 to 1
-  light(time, haze = .25, grey = 0, quick = false) {
-    const k = this.k = skyAt(time, grey), u = this.dome.material.uniforms; for (const q of ['top', 'mid', 'low', 'sun']) u[q].value.copy(k[q]); u.cloud.value = k.cloud; u.stars.value = k.stars; this.dir.setFromSphericalCoords(1, (90 - k.el) * rad, k.az * rad); u.dir.value.copy(this.dir); this.sun.color.copy(k.sun); this.sun.intensity = k.power; this.sunK = k.power; this.dark = k.dark; this.sun.soft = .02 + grey * .1;
-    if (!quick || !this.env) { const s = new THREE.Scene(), d = this.dome, on = u.sunOn.value; u.sunOn.value = 0; s.add(d); const rt = this.pm.fromScene(s, 0, .1, 200), old = this.env; this.env = rt; u.sunOn.value = on; this.scene.add(d); this.scene.environment = rt.texture; old?.dispose(); } u.sunOn.value = 1 - grey;
-    this.scene.environmentIntensity = k.amb; this.r.toneMappingExposure = k.exp; const f = haze, c = k.mid.clone().lerp(k.top, .22), D = .00045 + f * f * .02; if (f <= 0) this.scene.fog = null; else if (this.scene.fog) { this.scene.fog.color.copy(c); this.scene.fog.density = D; } else this.scene.fog = new THREE.FogExp2(c, D); this.haze = haze;
+  light(time, haze = .25, grey = 0, quick = false, air = null) {
+    season(this.clim, this.now);
+    const k = this.k = skyAt(time, grey, this.clim, this.now), u = this.dome.material.uniforms; for (const q of ['top', 'mid', 'low', 'sun']) u[q].value.copy(k[q]); if (air?.cloud !== undefined) k.cloud = .12 + air.cloud * .9 + grey * .1; u.cloud.value = k.cloud; u.phase.value = k.phase; u.sand.value = air?.sand || 0; u.stars.value = k.stars; this.dir.setFromSphericalCoords(1, (90 - k.el) * rad, k.az * rad); u.dir.value.setFromSphericalCoords(1, (90 - k.disc.el) * rad, k.disc.az * rad); this.sun.color.copy(k.sun); this.sun.intensity = k.power; this.sunK = k.power; this.dark = k.dark; this.sun.soft = .02 + grey * .1;
+    if (!quick || !this.env) { const s = new THREE.Scene(), d = this.dome, on = u.sunOn.value; u.sunOn.value = 0; s.add(d); const rt = this.pm.fromScene(s, 0, .1, 200), old = this.env; this.env = rt; u.sunOn.value = on; this.scene.add(d); this.scene.environment = rt.texture; old?.dispose(); } u.sunOn.value = (1 - grey) * Math.max(0, 1 - Math.max(0, haze - .3) * 1.7);
+    this.scene.environmentIntensity = k.amb; this.r.toneMappingExposure = k.exp; const f = haze, c = k.mid.clone().lerp(k.top, .22).lerp(new THREE.Color('#a87a48').multiplyScalar(.25 + .75 * (1 - k.dark)), (air?.sand || 0) * .85), D = .00045 + f * f * .02; if (f <= 0) this.scene.fog = null; else if (this.scene.fog) { this.scene.fog.color.copy(c); this.scene.fog.density = D; } else this.scene.fog = new THREE.FogExp2(c, D); this.haze = haze;
   }
+  // a scene's own climate, and what the air is like at its starting time
+  start(w) { const real = w.time === 'real', d = new Date(); this.clim = new Climate({ climate: w.climate, season: w.season, seasonDays: w.seasonDays, seed: w.pattern || this.seed || 1, doy: real ? Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5) : undefined }); return real ? d.getHours() + d.getMinutes() / 60 : w.time === 'clock' ? +w.hour || 0 : HOUR_OF[w.time] ?? 12; }
   set(w) {
-    const g = { clear: 0, rain: .8, storm: 1, snow: .6, fog: .55, changes: .2 }[w.weather] || 0, f = Math.min(1, (w.haze ?? .25) + ({ rain: .12, storm: .2, snow: .22, fog: .55 }[w.weather] || 0)); this.light(w.time, f, g);
+    const h = this.start(w), live = w.weather === 'live' ? this.clim.at(h, h) : null, K = live || (w.weather === 'changes' ? { grey: .2 } : KINDS[w.weather] || KINDS.clear), g = K.grey || 0, f = Math.min(1, (w.haze ?? .25) + (K.haze || 0)); this.now = h; this.air = { h, ...K }; this.light(HOUR_OF[w.time] !== undefined && !w.cycle ? w.time : h, f, g, false, live || (K.sand ? { sand: K.sand } : null));
     if (this.ground) { this.scene.remove(this.ground); this.ground.geometry.dispose(); this.ground = null; }
     if (w.ground !== 'none') {
       const c = { grass: '#5f7f3d', asphalt: '#53565a', concrete: '#a5a39a', dirt: '#86684a', sand: '#d3ba86', snow: '#eef3f7', gravel: '#8f8a80', cobble: '#8d8a84', tiles: '#a9a69d', ice: '#cfe6ee', grid: '#77857f' }[w.ground] || '#77857f', g = new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), T = TILE[w.ground] || 4; g.attributes.uv.array.forEach((x, i, a) => { a[i] = x * 6000 / T; });
@@ -288,7 +313,7 @@ export class World3D {
     }
   }
   follow(p, t, cam, zoom) { // the sharpest shadows go around the subject, the rest ahead of whoever is looking
-    this.dome.material.uniforms.t.value = t; if (this.px) this.sun.aim(this.dir, p, cam, zoom);
+    const D = this.dome.material.uniforms; D.t.value = t; if (!this.drift) D.off.value.set(t * .004, t * .002); if (this.px) this.sun.aim(this.dir, p, cam, zoom);
   }
 }
 export function layRoads(o, scene) { // presses every road into the hills under it

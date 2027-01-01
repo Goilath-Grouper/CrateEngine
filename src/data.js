@@ -1,6 +1,8 @@
 import { tidyCareer } from './career.js';
 import { tidyScreen } from './screens.js';
 import { tidyStory } from './story.js';
+import { KIND_NAMES, SEASONS, CLIMATES } from './climate.js';
+export { KIND_NAMES, SEASONS, CLIMATES };
 // What a game is made of. The editor, the game player, the AI helper and the guide all read these lists.
 
 export const FORMAT = 1;
@@ -12,13 +14,16 @@ export const TEXTURES = { plain: 'Plain', grid: 'Grid', asphalt: 'Asphalt', conc
 export const okTexture = t => !!TEXTURES[t] || /^assets\/[^"\\/]+\.(png|jpe?g|webp|gif)$/i.test(t || '');
 export const GROUNDS = { grass: 'Grass', asphalt: 'Asphalt', concrete: 'Concrete', dirt: 'Dirt', sand: 'Sand', snow: 'Snow', gravel: 'Gravel', cobble: 'Cobblestone', tiles: 'Tiles', ice: 'Ice', grid: 'Grid', none: 'No ground' };
 export const TIMES = { morning: 'Morning', day: 'Day', sunset: 'Sunset', night: 'Night', overcast: 'Overcast' };
+export const START_TIMES = { ...TIMES, clock: 'An exact time', real: 'The real time' };
+export const DAYPARTS = { sunrise: 'Sunrise', noon: 'Noon', sunset: 'Sunset', midnight: 'Midnight' };
+export const WINDS = { '': 'Any way it likes', north: 'The north', northeast: 'The northeast', east: 'The east', southeast: 'The southeast', south: 'The south', southwest: 'The southwest', west: 'The west', northwest: 'The northwest' };
 export const SURFACES = { normal: 'Normal', dirt: 'Loose dirt', ice: 'Ice', sticky: 'Extra grip' };
 export const PHYSICS = { fixed: 'Stays put', moves: 'Can be knocked around', falls: 'Stands until a car hits it', none: 'Nothing can touch it' };
 export const CRASHES = { full: 'Dents, smoke and lost wheels', light: 'Dents and smoke', none: 'No damage' };
 export const BRAINS = { race: 'Race along a road', ram: 'Chase and ram the player', cruise: 'Drive slowly along a road' };
 export const MINDS = { stand: 'Stands still', wander: 'Wanders around', chase: 'Chases the player', shoot: 'Shoots at the player', flee: 'Runs from the player' };
 export const SOUNDS = { pickup: 'Pickup', coin: 'Coin', jump: 'Jump', boing: 'Boing', crash: 'Crash', splash: 'Splash', explosion: 'Explosion', hit: 'Hit', shoot: 'Shot', win: 'Win', lose: 'Lose', click: 'Click', beep: 'Beep', horn: 'Car horn', whoosh: 'Whoosh', powerup: 'Power up', door: 'Door', cash: 'Cash register', crowd: 'Crowd cheer', thunder: 'Thunder', wrench: 'Air wrench', shift: 'Gear shift' };
-export const WEATHERS = { clear: 'Clear', rain: 'Rain', storm: 'Thunderstorm', snow: 'Snow', fog: 'Fog', changes: 'Changes as you play' };
+export const WEATHERS = { ...KIND_NAMES, changes: 'Changes at random', live: 'Live: a real climate' };
 export const LOOKS = { none: 'None', clear: 'Clear', vivid: 'Vivid', movie: 'Movie', golden: 'Golden hour', steel: 'Cold steel', neon: 'Neon night', street: 'Street racer', bleached: 'Bleached', film: 'Old film', tape: 'Camcorder', bw: 'Black and white', noir: 'Noir' };
 export const DISTANCES = { eighth: 'An eighth of a mile', thousand: '1000 feet', quarter: 'A quarter mile', half: 'Half a mile' };
 export const TREES = { sportsman: 'Sportsman: one amber at a time', pro: 'Pro: all ambers at once', flash: 'No prep: one flash, no clocks' };
@@ -120,6 +125,11 @@ export const EVENTS = {
   every: { label: 'time passes, every', f: [num('seconds', '', .1, 600, .1, 2, 'seconds')] },
   reaches: { label: 'a number reaches', f: [{ key: 'name', label: '', type: 'var', def: 'score' }, num('amount', '', -9999, 9999, 1, 10)] },
   use: { label: 'the player presses E near this', f: [{ key: 'text', label: 'and it says', type: 'text', def: 'Talk' }] },
+  clock: { label: 'the clock reaches', f: [num('hour', '', 0, 23.75, .25, 20, 'o\'clock, 0 to 24')] },
+  daypart: { label: 'the sky reaches', f: [pick('part', '', DAYPARTS, 'sunset')] },
+  newday: { label: 'a new day starts', f: [] },
+  weather: { label: 'the weather turns to', f: [pick('name', '', KIND_NAMES, 'rain')] },
+  temperature: { label: 'the temperature goes', f: [pick('way', '', { below: 'below', above: 'above' }, 'below'), num('degrees', '', -40, 130, 1, 32, '°F')] },
   wanted: { label: 'the police want the player at level', f: [num('level', '', 1, 5, 1, 1)] },
   busted: { label: 'the police catch the player', f: [] },
   signal: { label: 'a signal arrives', f: [{ key: 'name', label: '', type: 'signal', def: 'go' }] },
@@ -154,6 +164,11 @@ export const ACTIONS = {
   wanted: { label: 'Set the police level', f: [num('level', 'to', 0, 5, 1, 1)] },
   weather: { label: 'Change the weather', f: [pick('name', 'to', WEATHERS, 'rain')] },
   clock: { label: 'Change the time', f: [pick('name', 'to', TIMES, 'night')] },
+  hour: { label: 'Set the clock to', f: [num('hour', '', 0, 23.75, .25, 20, 'o\'clock, 0 to 24')] },
+  skip: { label: 'Let time pass', f: [num('hours', '', .25, 240, .25, 8, 'hours'), num('seconds', 'in', .5, 60, .5, 3, 'seconds')] },
+  daylength: { label: 'Make a day last', f: [num('minutes', '', 0, 240, 1, 12, 'minutes')] },
+  season: { label: 'Change the season', f: [pick('name', 'to', SEASONS, 'winter')] },
+  wind: { label: 'Set the wind', f: [num('mph', 'to', 0, 100, 1, 30, 'mph'), pick('from', 'from', WINDS, '')] },
   slowmo: { label: 'Slow motion', f: [num('speed', 'speed', .1, 1, .05, .3), num('seconds', 'for', .2, 20, .1, 2, 'seconds')] },
   scene: { label: 'Go to scene', f: [{ key: 'name', label: '', type: 'scene', def: '' }] },
   win: { label: 'Win the game', f: [{ key: 'text', label: '', type: 'text', def: 'You win!' }] },
@@ -168,6 +183,7 @@ export const ABILITIES = {
   boost: { label: 'Boosts cars', f: [num('power', 'Push', 1, 60, 1, 14, 'm/s')] },
   bounce: { label: 'Bounces things up', f: [num('power', 'Push', 1, 60, 1, 11, 'm/s')] },
   joined: { label: 'Joined to something', f: [{ key: 'to', label: 'Joined to', type: 'thing', def: '' }, pick('how', 'With', { hinge: 'A hinge', rope: 'A rope', spring: 'A spring', fixed: 'Glue' }, 'hinge'), pick('edge', 'At its', { left: 'Left side', right: 'Right side', front: 'Front', back: 'Back', top: 'Top', bottom: 'Bottom', middle: 'Middle' }, 'left'), pick('axis', 'Hinge turns', { up: 'Like a door', side: 'Over its side', front: 'Over its front' }, 'up'), num('closes', 'Swings shut', 0, 10, .5, 0), num('length', 'Rope length', .2, 60, .1, 5, 'm'), num('stiff', 'Spring strength', 1, 60, 1, 10), num('force', 'Comes off at', 0, 60, 1, 0, 'm/s')] },
+  hours: { label: 'Only here at certain hours', f: [num('from', 'From', 0, 24, .25, 8, 'o\'clock'), num('to', 'Until', 0, 24, .25, 18, 'o\'clock')] },
   health: { label: 'Has health', f: [num('amount', 'Health', 1, 10000, 5, 50)] },
 };
 
@@ -180,9 +196,9 @@ export function make(partial) { // fills in everything an object needs
   for (const q of o.rules) { q.when ||= { type: 'start' }; if (EVENTS[q.when.type]) q.when = defaultsOf(EVENTS[q.when.type], q.when); q.do = (q.do || []).map(a => ACTIONS[a.type] ? defaultsOf(ACTIONS[a.type], a) : a); }
   return o;
 }
-export const newWorld = () => ({ time: 'day', ground: 'grass', haze: .25, gravity: 9.8, mode: 'free', laps: 3, goal: 10, limit: 120, road: '', countdown: true, intro: '', music: '', weather: 'clear', cycle: 0, traffic: 0, walkers: 0, signals: true, police: false, busted: 'fine', distance: 'quarter', tree: 'sportsman', burnout: true, staging: true, story: '', crash: 'full' });
+export const newWorld = () => ({ time: 'day', ground: 'grass', haze: .25, gravity: 9.8, mode: 'free', laps: 3, goal: 10, limit: 120, road: '', countdown: true, intro: '', music: '', weather: 'clear', cycle: 0, hour: 9, climate: 'mild', season: 'spring', seasonDays: 0, wind: -1, windFrom: '', pattern: 0, carry: false, traffic: 0, walkers: 0, signals: true, police: false, busted: 'fine', distance: 'quarter', tree: 'sportsman', burnout: true, staging: true, story: '', crash: 'full' });
 export const newScene = (name = 'Scene 1') => ({ id: uid(), name, world: newWorld(), objects: [] });
-export const newProject = name => ({ format: FORMAT, name, scenes: [newScene()], start: 0, numbers: { score: 0 }, hud: { score: false, health: false, map: true, dials: true }, view: 'chase', gears: 'auto', look: 'none', icon: '', announcer: false, screens: [], stories: [], career: { on: false } });
+export const newProject = name => ({ format: FORMAT, name, scenes: [newScene()], start: 0, numbers: { score: 0 }, hud: { score: false, health: false, map: true, dials: true, clock: false }, view: 'chase', gears: 'auto', look: 'none', icon: '', announcer: false, screens: [], stories: [], career: { on: false } });
 export function tidyProject(p) { // makes an older or hand-written file safe to open
   p.format = FORMAT; p.name = String(p.name || 'My game').slice(0, 60);
   p.scenes = (Array.isArray(p.scenes) && p.scenes.length ? p.scenes : [newScene()]).map((s, i) => ({ id: s.id || uid(), name: s.name || `Scene ${i + 1}`, world: { ...newWorld(), ...s.world }, objects: (s.objects || []).filter(o => o && DEFAULTS[o.kind]).map(make) }));
