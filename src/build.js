@@ -99,8 +99,9 @@ export function roadPath(o, step = 1.5) { // evenly spaced frames along the road
   out.length_ = len; out.loop = loop; return out;
 }
 const ROADCOL = { asphalt: '#4a4d50', concrete: '#a6a49c', dirt: '#7d6146', ice: '#cfe6ee', wood: '#9a6d42', gravel: '#8f8a80', cobble: '#85827c' };
+export const UNSEEN = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide });
 export function buildRoad(o) {
-  const g = new THREE.Group(), fr = roadPath(o); g.userData.path = fr; if (fr.length < 2) return g;
+  const g = new THREE.Group(), fr = roadPath(o); g.userData.path = fr; if (fr.length < 2) return g; const mud = o.surface === 'mud'; // the ground itself is the road there
   const up = .06, W = o.width / 2, n = fr.length, strip = (prof, mat, { every = 0, shadow = false, solid = false, tile = 4 } = {}) => { // prof: [side offset, height] points across the road
     const pos = [], uv = [], idx = [], m = prof.length;
     for (const f of fr) { let w = 0; prof.forEach(([x, y], i) => { if (i) w += Math.hypot(x - prof[i - 1][0], y - prof[i - 1][1]); pos.push(f.p.x + f.r.x * x + f.u.x * y, f.p.y + up + f.lift + f.r.y * x + f.u.y * y, f.p.z + f.r.z * x + f.u.z * y); uv.push(w / tile, f.s / tile); }); }
@@ -109,9 +110,9 @@ export function buildRoad(o) {
     const s = new THREE.Mesh(q, mat); s.receiveShadow = true; s.castShadow = shadow; s.userData.solid = solid; g.add(s); return s;
   };
   const tex = { asphalt: 'asphalt', concrete: 'concrete', dirt: 'dirt', ice: 'ice', wood: 'wood', gravel: 'gravel', cobble: 'cobble' }[o.surface] || 'asphalt';
-  const top = material({ color: ROADCOL[o.surface] || ROADCOL.asphalt, texture: tex, finish: o.surface === 'ice' ? 'satin' : 'matte' }, { road: [W, o.surface === 'asphalt' ? 1 : o.surface === 'dirt' || o.surface === 'gravel' ? 2 : 3, o.worn ?? 1] });
+  const top = mud ? UNSEEN : material({ color: ROADCOL[o.surface] || ROADCOL.asphalt, texture: tex, finish: o.surface === 'ice' ? 'satin' : 'matte' }, { road: [W, o.surface === 'asphalt' ? 1 : o.surface === 'dirt' || o.surface === 'gravel' ? 2 : 3, o.worn ?? 1] });
   if (o.surface === 'asphalt') top.roughness = .82;
-  strip([[-W - .6, -.7], [-W, 0], [-W / 2, 0], [0, 0], [W / 2, 0], [W, 0], [W + .6, -.7]], top, { solid: true });
+  strip([[-W - .6, -.7], [-W, 0], [-W / 2, 0], [0, 0], [W / 2, 0], [W, 0], [W + .6, -.7]], top, { solid: !mud }); if (mud) return g;
   const flat = (c, r = .7) => { const m = material({ color: c, texture: 'paint', finish: 'matte' }, { road: [0, 9, 0] }); m.roughness = r; m.color.multiplyScalar(.95); m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; return m; };
   if (o.lines) { const w = flat('#e4e1d5'); strip([[-W + .55, .012], [-W + .7, .012]], w); strip([[W - .7, .012], [W - .55, .012]], w); strip([[-.08, .012], [.08, .012]], flat('#e4b63a'), { every: 3 }); }
   if (o.curbs) for (const s of [-1, 1]) { const a = s * (W - .5), b = s * W, p = [[Math.min(a, b), .015], [Math.max(a, b), .015]]; strip(p, flat('#e9e7df'), {}); strip(p.map(([x, y]) => [x, y + .004]), flat('#b5322a'), { every: 1.5 }); }
@@ -226,6 +227,7 @@ export function build(o, { editor = false } = {}) {
     case 'startree': startTree(g); break; case 'trafficlight': trafficLight(g); break;
     case 'road': { const m = buildRoad(o); g.add(m); g.userData.path = m.userData.path; break; }
     case 'terrain': g.add(buildTerrain(o)); break;
+    case 'mud': { const m = new THREE.Mesh(new THREE.BoxGeometry(o.size[0], .3, o.size[2]), UNSEEN); g.add(m); break; } // src/mud.js draws it
     case 'water': { const m = new THREE.Mesh(new THREE.PlaneGeometry(o.size[0], o.size[2]).rotateX(-Math.PI / 2), waterMat(o)); m.receiveShadow = true; g.add(m); break; }
     case 'sign': { const m = new THREE.Mesh(new THREE.BoxGeometry(...o.size), [0, 1, 2, 3].map(() => material({ color: o.back, finish: 'satin' })).concat([0, 1].map(() => new THREE.MeshStandardMaterial({ map: signTexture(o), roughness: .5 })))); m.castShadow = true; g.add(m); break; }
     case 'light': { const l = o.spot ? new THREE.SpotLight(o.color, o.power * 2.6, o.reach, .6, .5, 1.6) : new THREE.PointLight(o.color, o.power * 3, o.reach, 1.7); if (o.spot) { l.target.position.set(0, -1, 0); g.add(l.target); } if (o.shadows) { l.castShadow = true; l.shadow.mapSize.setScalar(o.spot ? 1024 : 512); l.shadow.bias = o.spot ? -.0006 : -.002; l.shadow.normalBias = .04; l.shadow.camera.near = .15; l.shadow.radius = 2; } g.add(l); const b = new THREE.Mesh(new THREE.SphereGeometry(.12, 16, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(o.color).multiplyScalar(3) })); if (editor) { const h = ghost(new THREE.OctahedronGeometry(.4), '#f1c04a', .1); g.add(h); g.add(b); } break; }
@@ -269,6 +271,7 @@ function skyAt(time, grey, clim, t0 = 0) { // mixes two times of day, then the c
   } else k.disc = { el: k.el, az: k.az };
   if (grey > 0) { const o = SKY.overcast, d = 1 - k.stars * .88; for (const q of ['top', 'mid', 'low']) k[q].lerp(new THREE.Color(o[q]).multiplyScalar(d * (q === 'top' ? .8 : .92)), grey * .92); k.sun.lerp(new THREE.Color(o.sun), grey * .7); k.power *= 1 - grey * .68; k.cloud = k.cloud + (1.05 - k.cloud) * grey; k.stars *= 1 - grey; } return k;
 }
+export const groundColor = g => ({ grass: '#5f7f3d', asphalt: '#53565a', concrete: '#a5a39a', dirt: '#86684a', sand: '#d3ba86', snow: '#eef3f7', gravel: '#8f8a80', cobble: '#8d8a84', tiles: '#a9a69d', ice: '#cfe6ee', grid: '#77857f' }[g] || '#77857f');
 export class World3D {
   constructor(renderer, scene) {
     drawOn(renderer); this.r = renderer; this.scene = scene; this.pm = new THREE.PMREMGenerator(renderer);
@@ -308,7 +311,7 @@ export class World3D {
     const h = this.start(w), live = w.weather === 'live' ? this.clim.at(h, h) : null, K = live || (w.weather === 'changes' ? { grey: .2 } : KINDS[w.weather] || KINDS.clear), g = K.grey || 0, f = Math.min(1, (w.haze ?? .25) + (K.haze || 0)); this.now = h; this.air = { h, ...K }; this.light(HOUR_OF[w.time] !== undefined && !w.cycle ? w.time : h, f, g, false, live || (K.sand ? { sand: K.sand } : null));
     if (this.ground) { this.scene.remove(this.ground); this.ground.geometry.dispose(); this.ground = null; }
     if (w.ground !== 'none') {
-      const c = { grass: '#5f7f3d', asphalt: '#53565a', concrete: '#a5a39a', dirt: '#86684a', sand: '#d3ba86', snow: '#eef3f7', gravel: '#8f8a80', cobble: '#8d8a84', tiles: '#a9a69d', ice: '#cfe6ee', grid: '#77857f' }[w.ground] || '#77857f', g = new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), T = TILE[w.ground] || 4; g.attributes.uv.array.forEach((x, i, a) => { a[i] = x * 6000 / T; });
+      const c = groundColor(w.ground), g = new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), T = TILE[w.ground] || 4; g.attributes.uv.array.forEach((x, i, a) => { a[i] = x * 6000 / T; });
       const m = material({ color: c, texture: w.ground, finish: 'matte' }, w.ground === 'grid' ? {} : { macro: w.ground === 'snow' ? .1 : .3 });
       this.ground = new THREE.Mesh(g, m); this.ground.receiveShadow = true; this.ground.position.y = -.01; this.ground.userData.ground = true; this.scene.add(this.ground);
     }

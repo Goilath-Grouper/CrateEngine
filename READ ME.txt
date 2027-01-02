@@ -57,6 +57,15 @@ Water:       light things float, heavy ones sink
 Crash damage: in the scene's settings. R puts a lost wheel back on.
 The starter game Test yard shows all of it.
 
+MUD AND SOFT GROUND
+Add tab:     Mud is a patch for any ground or hill. Mud road is a
+             track you draw. Set how deep and how wet.
+Everywhere:  in the scene's settings, Gives way under cars
+Cars:        Tires can be road, all terrain or mud. Winch adds a
+             rope that pulls a stuck car out. Press F.
+Deep mud needs all wheels driven, or speed, or the winch.
+The starter game Mud trail shows all of it.
+
 TIME AND WEATHER
 In the scene's settings, with nothing selected:
   Starts at:   drag the bar to any hour, or use the real time

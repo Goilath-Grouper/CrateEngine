@@ -20,6 +20,7 @@ export const TIMES = { morning: 'Morning', day: 'Day', sunset: 'Sunset', night: 
 export const START_TIMES = { ...TIMES, clock: 'An exact time', real: 'The real time' };
 export const DAYPARTS = { sunrise: 'Sunrise', noon: 'Noon', sunset: 'Sunset', midnight: 'Midnight' };
 export const WINDS = { '': 'Any way it likes', north: 'The north', northeast: 'The northeast', east: 'The east', southeast: 'The southeast', south: 'The south', southwest: 'The southwest', west: 'The west', northwest: 'The northwest' };
+export const TIRES = { road: 'Road', all: 'All terrain', mud: 'Mud' };
 export const SURFACES = { normal: 'Normal', dirt: 'Loose dirt', ice: 'Ice', sticky: 'Extra grip' };
 export const PHYSICS = { fixed: 'Stays put', moves: 'Can be knocked around', falls: 'Stands until a car hits it', none: 'Nothing can touch it' };
 export const CRASHES = { full: 'Dents, smoke and lost wheels', light: 'Dents and smoke', none: 'No damage' };
@@ -46,19 +47,20 @@ export const DEFAULTS = {
   loop: shape('loop', [17, 17, 9], { color: '#e8a21d', finish: 'satin' }),
   sign: { kind: 'sign', size: [4, 1.6, .15], text: 'Hello', color: '#f3f1e7', back: '#1f3d36', physics: 'none' },
   model: { kind: 'model', model: '', scale: 1, turn: 0, physics: 'fixed', weight: 0, bounce: .1, slip: .7 },
-  car: { kind: 'car', model: 'lib/muscle.glb', turn: 0, paint: '', power: 420, weight: 1500, grip: 1, drive: 'rear', assist: .7, nitro: 3, driver: 'none', gears: '', engine: '', brain: 'race', skill: .8, road: '', tough: 1, lights: false },
+  car: { kind: 'car', model: 'lib/muscle.glb', turn: 0, paint: '', power: 420, weight: 1500, grip: 1, drive: 'rear', assist: .7, nitro: 3, driver: 'none', gears: '', engine: '', tires: 'road', winch: false, brain: 'race', skill: .8, road: '', tough: 1, lights: false },
   startree: { kind: 'startree', physics: 'fixed' },
   trafficlight: { kind: 'trafficlight', physics: 'falls', weight: 130 },
   player: { kind: 'player', model: 'lib/man.glb', view: 'third', speed: 5.5, jump: 1.3, gun: false, health: 100, style: {} },
   person: { kind: 'person', model: 'lib/thug.glb', mind: 'wander', speed: 3, health: 50, damage: 10, style: {} },
-  road: { kind: 'road', points: [[-30, 0, 0], [0, 0, 0], [30, 0, 0]], width: 11, loop: false, surface: 'asphalt', lines: true, curbs: true, walls: 'none', bank: 0, worn: .7 },
+  road: { kind: 'road', points: [[-30, 0, 0], [0, 0, 0], [30, 0, 0]], width: 11, loop: false, surface: 'asphalt', lines: true, curbs: true, walls: 'none', bank: 0, worn: .7, depth: .4, wet: .7 },
   terrain: { kind: 'terrain', size: [240, 0, 240], res: 97, hills: 8, seed: 1, color: '#5d7a3c', rock: '#7b756a', top: '#d9dde0', heights: '' },
+  mud: { kind: 'mud', size: [18, 1, 12], depth: .5, wet: .7, physics: 'none' },
   water: { kind: 'water', size: [40, 1, 40], color: '#1d5c70', physics: 'none' },
   light: { kind: 'light', color: '#ffd9a0', power: 30, reach: 20, spot: false, night: false, shadows: false },
   zone: { kind: 'zone', size: [4, 3, 4] },
   effect: { kind: 'effect', effect: 'fire', amount: 1 },
 };
-export const KIND_LABEL = { box: 'Box', ball: 'Ball', cylinder: 'Cylinder', cone: 'Cone', ramp: 'Ramp', loop: 'Loop', sign: 'Sign', model: 'Model', car: 'Car', player: 'Player', person: 'Person', road: 'Road', terrain: 'Hills', water: 'Water', light: 'Light', zone: 'Trigger zone', effect: 'Effect', startree: 'Starting tree', trafficlight: 'Traffic light' };
+export const KIND_LABEL = { box: 'Box', ball: 'Ball', cylinder: 'Cylinder', cone: 'Cone', ramp: 'Ramp', loop: 'Loop', sign: 'Sign', model: 'Model', car: 'Car', player: 'Player', person: 'Person', road: 'Road', terrain: 'Hills', mud: 'Mud', water: 'Water', light: 'Light', zone: 'Trigger zone', effect: 'Effect', startree: 'Starting tree', trafficlight: 'Traffic light' };
 
 const r = (when, ...doing) => ({ when, do: doing });
 const coinRule = (n, s = 'coin') => r({ type: 'touch', who: 'player' }, { type: 'add', name: 'score', amount: n }, { type: 'sound', name: s }, { type: 'remove', target: 'me' });
@@ -69,9 +71,9 @@ export const LIBRARY = [
   lib('cylinder', 'Cylinder', 'Shapes', { kind: 'cylinder' }), lib('cone', 'Cone', 'Shapes', { kind: 'cone' }),
   lib('wall', 'Wall', 'Shapes', { kind: 'box', size: [8, 3, .4], texture: 'brick', color: '#a8614a' }),
   lib('platform', 'Platform', 'Shapes', { kind: 'box', size: [4, .4, 4], texture: 'metal', color: '#8d9794', finish: 'metal' }),
-  lib('water', 'Water', 'Shapes', { kind: 'water' }), lib('sign', 'Sign', 'Shapes', { kind: 'sign' }),
+  lib('water', 'Water', 'Shapes', { kind: 'water' }), lib('mud', 'Mud', 'Shapes', { kind: 'mud' }), lib('sign', 'Sign', 'Shapes', { kind: 'sign' }),
 
-  lib('road', 'Road', 'Track', { kind: 'road' }),
+  lib('road', 'Road', 'Track', { kind: 'road' }), lib('mudroad', 'Mud road', 'Track', { kind: 'road', surface: 'mud', width: 7, curbs: false, lines: false }),
   lib('oval', 'Oval track', 'Track', { kind: 'road', loop: true, width: 13, walls: 'concrete', bank: 10, points: [[-50, 0, 34], [0, 0, 36], [50, 0, 34], [78, 0, 0], [50, 0, -34], [0, 0, -36], [-50, 0, -34], [-78, 0, 0]] }),
   lib('ramp', 'Jump ramp', 'Track', { kind: 'ramp' }), lib('bigramp', 'Big ramp', 'Track', { kind: 'ramp', size: [18, 6, 8], texture: 'metal', color: '#97a19d' }),
   lib('loop', 'Loop', 'Track', { kind: 'loop' }),
@@ -80,12 +82,12 @@ export const LIBRARY = [
   prop('tires', 'Tire stack', 'Track', 'tires', { physics: 'moves', weight: 60, bounce: .4 }), prop('grandstand', 'Grandstand', 'Track', 'grandstand'), lib('startree', 'Starting tree', 'Track', { kind: 'startree' }), prop('waterbarrier', 'Plastic barrier', 'Track', 'waterbarrier', { physics: 'moves', weight: 35 }), prop('floodlight', 'Floodlight', 'Track', 'floodlight', { physics: 'falls', weight: 320 }),
 
   lib('muscle', 'Muscle car', 'Cars', { kind: 'car', model: 'lib/muscle.glb', power: 450, weight: 1650 }), lib('sports', 'Sports car', 'Cars', { kind: 'car', model: 'lib/sports.glb', power: 520, weight: 1380, grip: 1.15 }),
-  lib('hotrod', 'Hot rod', 'Cars', { kind: 'car', model: 'lib/hotrod.glb', power: 480, weight: 1150 }), lib('truck', 'Pickup truck', 'Cars', { kind: 'car', model: 'lib/truck.glb', power: 400, weight: 2300, drive: 'all', tough: 1.6 }),
+  lib('hotrod', 'Hot rod', 'Cars', { kind: 'car', model: 'lib/hotrod.glb', power: 480, weight: 1150 }), lib('truck', 'Pickup truck', 'Cars', { kind: 'car', model: 'lib/truck.glb', power: 400, weight: 2300, drive: 'all', tough: 1.6, tires: 'all', winch: true }),
   lib('police', 'Police car', 'Cars', { kind: 'car', model: 'lib/police.glb', power: 430, weight: 1850, tough: 1.3 }), lib('van', 'Van', 'Cars', { kind: 'car', model: 'lib/van.glb', power: 260, weight: 2200, tough: 1.4 }),
   lib('drag', 'Drag car', 'Cars', { kind: 'car', model: 'lib/drag.glb', power: 1400, weight: 1250, grip: 2, assist: .9 }),
 
   lib('super', 'Supercar', 'Cars', { kind: 'car', model: 'lib/super.glb', power: 720, weight: 1480, grip: 1.35, drive: 'all' }), lib('hatch', 'Hatchback', 'Cars', { kind: 'car', model: 'lib/hatch.glb', power: 170, weight: 1200, drive: 'front', nitro: 0 }),
-  lib('sedan', 'Sedan', 'Cars', { kind: 'car', model: 'lib/sedan.glb', power: 260, weight: 1600 }), lib('suv', 'SUV', 'Cars', { kind: 'car', model: 'lib/suv.glb', power: 380, weight: 2250, drive: 'all', tough: 1.5 }),
+  lib('sedan', 'Sedan', 'Cars', { kind: 'car', model: 'lib/sedan.glb', power: 260, weight: 1600 }), lib('suv', 'SUV', 'Cars', { kind: 'car', model: 'lib/suv.glb', power: 380, weight: 2250, drive: 'all', tough: 1.5, tires: 'all' }),
   lib('classic', 'Classic coupe', 'Cars', { kind: 'car', model: 'lib/classic.glb', power: 290, weight: 1550, grip: .95 }), lib('oldtruck', 'Old pickup', 'Cars', { kind: 'car', model: 'lib/oldtruck.glb', power: 230, weight: 1900, grip: .9, tough: 1.5 }), lib('junker', 'Rusty junker', 'Cars', { kind: 'car', model: 'lib/junker.glb', power: 130, weight: 1500, grip: .85, nitro: 0 }),
 
   lib('player', 'Player', 'People', { kind: 'player' }), lib('person', 'Person', 'People', { kind: 'person', model: 'lib/woman.glb', health: 50 }),
@@ -204,7 +206,7 @@ export function make(partial) { // fills in everything an object needs
   for (const q of o.rules) { q.when ||= { type: 'start' }; if (EVENTS[q.when.type]) q.when = defaultsOf(EVENTS[q.when.type], q.when); q.do = (q.do || []).map(a => ACTIONS[a.type] ? defaultsOf(ACTIONS[a.type], a) : a); }
   return o;
 }
-export const newWorld = () => ({ time: 'day', ground: 'grass', haze: .25, gravity: 9.8, mode: 'free', laps: 3, goal: 10, limit: 120, road: '', countdown: true, intro: '', music: '', weather: 'clear', cycle: 0, hour: 9, climate: 'mild', season: 'spring', seasonDays: 0, wind: -1, windFrom: '', pattern: 0, carry: false, traffic: 0, walkers: 0, signals: true, police: false, busted: 'fine', distance: 'quarter', tree: 'sportsman', burnout: true, staging: true, story: '', crash: 'full' });
+export const newWorld = () => ({ time: 'day', ground: 'grass', haze: .25, gravity: 9.8, mode: 'free', laps: 3, goal: 10, limit: 120, road: '', countdown: true, intro: '', music: '', weather: 'clear', cycle: 0, hour: 9, climate: 'mild', season: 'spring', seasonDays: 0, wind: -1, windFrom: '', pattern: 0, carry: false, soft: 'auto', traffic: 0, walkers: 0, signals: true, police: false, busted: 'fine', distance: 'quarter', tree: 'sportsman', burnout: true, staging: true, story: '', crash: 'full' });
 export const newScene = (name = 'Scene 1') => ({ id: uid(), name, world: newWorld(), objects: [] });
 export const newProject = name => ({ format: FORMAT, name, scenes: [newScene()], start: 0, numbers: { score: 0 }, hud: { score: false, health: false, map: true, dials: true, clock: false }, view: 'chase', gears: 'auto', look: 'none', lens: { vignette: .2, dof: 0, blur: .3, grain: 0, fringe: 0, adapt: 0 }, icon: '', announcer: false, screens: [], stories: [], sounds: [], career: { on: false } });
 export function tidyProject(p) { // makes an older or hand-written file safe to open
