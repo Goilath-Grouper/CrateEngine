@@ -87,9 +87,14 @@ func saveProject(id string, body json.RawMessage) error {
 	}
 	p := projFile(id)
 	if old, err := os.Stat(p); err == nil { // a copy from a while ago, in case something goes wrong
-		if b, e := os.Stat(p + ".bak"); e != nil || old.ModTime().Sub(b.ModTime()) > 10*time.Minute {
-			if x, e := os.ReadFile(p); e == nil && json.Valid(x) {
+		b, e := os.Stat(p + ".bak")
+		late := e != nil || old.ModTime().Sub(b.ModTime()) > 10*time.Minute
+		if x, e := os.ReadFile(p); e == nil && json.Valid(x) {
+			if late {
 				writeFile(p+".bak", x)
+			}
+			if !bytes.Equal(x, body) {
+				beforeSave(id, x, old.ModTime())
 			}
 		}
 	}

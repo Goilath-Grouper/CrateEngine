@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -523,5 +524,76 @@ func TestFolders(t *testing.T) {
 	}
 	if exists(filepath.Join(homeDir, "Shared")) {
 		t.Fatal("left an empty folder")
+	}
+}
+
+func TestVersions(t *testing.T) {
+	homeDir, dataDir = t.TempDir(), t.TempDir()
+	game := func(n int) []byte { return fmt.Appendf(nil, `{"name":"G","n":%d,"scenes":[{"objects":[{},{}]}]}`, n) }
+	id, err := newProject("G", game(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := func(d time.Duration) { os.Chtimes(projFile(id), time.Now().Add(-d), time.Now().Add(-d)) }
+	list := func() []Version { l, _ := listVersions(id); return l }
+	saveProject(id, game(1)) // right after it was made: the start is always kept
+	if l := list(); len(l) != 1 || l[0].Things != 2 || l[0].Scenes != 1 || l[0].Why != "auto" {
+		t.Fatal(l)
+	}
+	saveProject(id, game(2))
+	if len(list()) != 1 {
+		t.Fatal("kept a copy of every save")
+	}
+	os.RemoveAll(versionDir(id))
+	old(26 * time.Hour) // yesterday's work, then something new today
+	saveProject(id, game(3))
+	l := list()
+	if len(l) != 1 {
+		t.Fatal(l)
+	}
+	if b, err := getVersion(id, l[0].V); err != nil || string(b) != string(game(2)) {
+		t.Fatal(string(b), err)
+	}
+	b, _ := readProject(id)
+	v, err := keepVersion(id, b, time.Now(), "named", "Before the bridge")
+	if err != nil || v.Name != "Before the bridge" || len(list()) != 2 || list()[0].Name != "Before the bridge" {
+		t.Fatal(v, err, list())
+	}
+	if w, _ := keepVersion(id, b, time.Now(), "ai", "x"); w.V != v.V || len(list()) != 2 {
+		t.Fatal("kept the same thing twice")
+	}
+	for _, bad := range []string{"../project", "", "2027-01-01 10-00-00.000/../../project"} {
+		if _, err := getVersion(id, bad); err == nil {
+			t.Fatal(bad)
+		}
+	}
+	os.RemoveAll(versionDir(id)) // months of work
+	now := time.Now()
+	for d := range 200 {
+		for h := range 24 {
+			at := now.Add(-time.Duration(d)*24*time.Hour - time.Duration(h)*time.Hour - 10*time.Minute)
+			os.MkdirAll(versionDir(id), 0755)
+			var z bytes.Buffer
+			g := gzip.NewWriter(&z)
+			g.Extra, _ = json.Marshal(Version{At: at.UnixMilli(), Why: map[bool]string{true: "named", false: "auto"}[d == 150 && h == 3]})
+			g.Write(game(d*100 + h))
+			g.Close()
+			os.WriteFile(versionFile(id, at.Format(versionTime)), z.Bytes(), 0644)
+		}
+	}
+	thin(id, list(), now)
+	l = list()
+	named := 0
+	for _, v := range l {
+		if v.Why == "named" {
+			named++
+		}
+	}
+	if n := len(l); named != 1 || n < 24*7+80 || n > 24*7+83+20 {
+		t.Fatal(n, named)
+	}
+	var z bytes.Buffer
+	if err := packProject(&z, id, "thumb.jpg"); err != nil || z.Len() > 2000 {
+		t.Fatal("old versions went into a shared game", z.Len(), err)
 	}
 }

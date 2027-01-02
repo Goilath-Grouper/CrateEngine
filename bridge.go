@@ -262,6 +262,23 @@ func saveShot(dir string, r *http.Request) (any, error) {
 	return M{"path": p, "where": where(dir)}, nil
 }
 
+// saveSound keeps a sound from the sound maker as a .wav, for use anywhere.
+func saveSound(r *http.Request) (any, error) {
+	b, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, 64<<20))
+	if err != nil || len(b) < 44 || string(b[:4]) != "RIFF" || string(b[8:12]) != "WAVE" {
+		return nil, errors.New("that isn't a sound")
+	}
+	d, err := outDir(r.URL.Query().Get("id"), outSounds)
+	if err != nil {
+		return nil, err
+	}
+	p := filepath.Join(d, fileName(r.URL.Query().Get("name"), "Sound")+".wav")
+	if err := writeFile(p, b); err != nil {
+		return nil, errors.New("Windows wouldn't let me save that. Is it open in another program?")
+	}
+	return M{"path": p, "where": where(d)}, nil
+}
+
 // where says a folder the way a person would.
 func where(d string) string {
 	if r, err := filepath.Rel(filepath.Dir(documentsDir()), d); err == nil && !strings.HasPrefix(r, "..") {
@@ -293,6 +310,7 @@ func bridgeRoutes(m *http.ServeMux, get func(string, func(*http.Request) (any, e
 		v, err := saveShot(d, r)
 		reply(w, v, err)
 	})
+	m.HandleFunc("POST /api/sound/save", func(w http.ResponseWriter, r *http.Request) { v, err := saveSound(r); reply(w, v, err) })
 }
 
 // iconned gives back the program with another icon, or nil if that didn't work.

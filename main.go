@@ -257,6 +257,27 @@ func routes() http.Handler {
 		return M{"id": id}, err
 	})
 	post("project/save", func(_ *http.Request, q req) (any, error) { return nil, saveProject(q.ID, q.Project) })
+	get("versions", func(r *http.Request) (any, error) { return listVersions(r.URL.Query().Get("id")) })
+	m.HandleFunc("GET /api/version", func(w http.ResponseWriter, r *http.Request) {
+		b, err := getVersion(r.URL.Query().Get("id"), r.URL.Query().Get("v"))
+		if err != nil {
+			reply(w, nil, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(b)
+	})
+	post("version/keep", func(_ *http.Request, q req) (any, error) { // the game as it is now
+		b, err := readProject(q.ID)
+		if err != nil {
+			return nil, err
+		}
+		if q.What != "named" && q.What != "ai" && q.What != "back" {
+			return nil, errors.New("unknown kind of version")
+		}
+		return keepVersion(q.ID, b, time.Now(), q.What, q.Name)
+	})
+	post("version/delete", func(_ *http.Request, q req) (any, error) { return nil, dropVersion(q.ID, q.Name) })
 	post("project/thumb", func(_ *http.Request, q req) (any, error) { return nil, saveThumb(q.ID, q.Data) })
 	post("project/delete", func(_ *http.Request, q req) (any, error) { return nil, deleteProject(q.ID) })
 	post("project/share", func(_ *http.Request, q req) (any, error) {
@@ -401,13 +422,16 @@ func routes() http.Handler {
 			if okName(q.ID) {
 				openFolder(filepath.Join(projDir(), q.ID))
 			}
-		case "shots", "outputs":
+		case "shots", "sounds", "outputs":
 			if !okName(q.ID) {
 				return nil, errGone
 			}
 			d := filepath.Join(outRoot(), q.ID)
 			if q.What == "shots" {
 				d = filepath.Join(d, outShots)
+			}
+			if q.What == "sounds" {
+				d = filepath.Join(d, outSounds)
 			}
 			os.MkdirAll(d, 0755)
 			openFolder(d)

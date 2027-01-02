@@ -9,7 +9,7 @@ import (
 )
 
 // Everything a game produces goes in one folder with its name, sorted by kind.
-const outWin, outWeb, outCrate, outShots = "Windows", "Web", "Crate file", "Photos and videos"
+const outWin, outWeb, outCrate, outShots, outSounds = "Windows", "Web", "Crate file", "Photos and videos", "Sounds"
 
 func outRoot() string { return filepath.Join(homeDir, "Finished games") }
 func outDir(id, kind string) (string, error) {
@@ -31,6 +31,7 @@ Finished games     What you made from them, one folder for each game:
     Web                the .zip for itch.io and other websites
     Crate file         the game for someone else with Crate Engine
     Photos and videos  what you took in replays and photo mode
+    Sounds             .wav files from the sound maker
 Pieces             Things you saved to use in other games
 Deleted games      Games and pieces you deleted, in case you want them back
 

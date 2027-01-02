@@ -3,6 +3,7 @@ import { tidyScreen } from './screens.js';
 import { tidyStory } from './story.js';
 import { LENS, tidyLens } from './prefs.js';
 import { tidyStyle } from './people.js';
+import { ENGINES, tidySound } from './synth.js';
 import { KIND_NAMES, SEASONS, CLIMATES } from './climate.js';
 export { KIND_NAMES, SEASONS, CLIMATES, LENS };
 // What a game is made of. The editor, the game player, the AI helper and the guide all read these lists.
@@ -25,6 +26,10 @@ export const CRASHES = { full: 'Dents, smoke and lost wheels', light: 'Dents and
 export const BRAINS = { race: 'Race along a road', ram: 'Chase and ram the player', cruise: 'Drive slowly along a road' };
 export const MINDS = { stand: 'Stands still', wander: 'Wanders around', chase: 'Chases the player', shoot: 'Shoots at the player', flee: 'Runs from the player' };
 export const SOUNDS = { pickup: 'Pickup', coin: 'Coin', jump: 'Jump', boing: 'Boing', crash: 'Crash', splash: 'Splash', explosion: 'Explosion', hit: 'Hit', shoot: 'Shot', win: 'Win', lose: 'Lose', click: 'Click', beep: 'Beep', horn: 'Car horn', whoosh: 'Whoosh', powerup: 'Power up', door: 'Door', cash: 'Cash register', crowd: 'Crowd cheer', thunder: 'Thunder', wrench: 'Air wrench', shift: 'Gear shift' };
+// what can be picked where a sound is asked for: the ready-made ones, the game's own, and files
+const AUDIO = /\.(mp3|wav|ogg|m4a)$/i, made = (p, k) => Object.fromEntries((p?.sounds || []).filter(s => s.kind === k).map(s => ['made/' + s.id, s.name])), tunes = files => Object.fromEntries((files || []).filter(f => AUDIO.test(f)).map(f => ['assets/' + f, f]));
+export const soundPicks = (p, files) => ({ ...made(p, 'hit'), ...SOUNDS, ...tunes(files) }), musicPicks = (p, files) => ({ '': 'No music', ...made(p, 'music'), ...tunes(files) }), enginePicks = p => ({ '': 'Usual V8', ...made(p, 'engine'), ...Object.fromEntries(Object.entries(ENGINES).map(([k, v]) => [k, v[0]])) });
+export const ENGINE_KEYS = Object.keys(ENGINES);
 export const WEATHERS = { ...KIND_NAMES, changes: 'Changes at random', live: 'Live: a real climate' };
 export const LOOKS = { none: 'None', clear: 'Clear', vivid: 'Vivid', movie: 'Movie', golden: 'Golden hour', steel: 'Cold steel', neon: 'Neon night', street: 'Street racer', bleached: 'Bleached', film: 'Old film', tape: 'Camcorder', bw: 'Black and white', noir: 'Noir' };
 export const DISTANCES = { eighth: 'An eighth of a mile', thousand: '1000 feet', quarter: 'A quarter mile', half: 'Half a mile' };
@@ -41,7 +46,7 @@ export const DEFAULTS = {
   loop: shape('loop', [17, 17, 9], { color: '#e8a21d', finish: 'satin' }),
   sign: { kind: 'sign', size: [4, 1.6, .15], text: 'Hello', color: '#f3f1e7', back: '#1f3d36', physics: 'none' },
   model: { kind: 'model', model: '', scale: 1, turn: 0, physics: 'fixed', weight: 0, bounce: .1, slip: .7 },
-  car: { kind: 'car', model: 'lib/muscle.glb', turn: 0, paint: '', power: 420, weight: 1500, grip: 1, drive: 'rear', assist: .7, nitro: 3, driver: 'none', gears: '', brain: 'race', skill: .8, road: '', tough: 1, lights: false },
+  car: { kind: 'car', model: 'lib/muscle.glb', turn: 0, paint: '', power: 420, weight: 1500, grip: 1, drive: 'rear', assist: .7, nitro: 3, driver: 'none', gears: '', engine: '', brain: 'race', skill: .8, road: '', tough: 1, lights: false },
   startree: { kind: 'startree', physics: 'fixed' },
   trafficlight: { kind: 'trafficlight', physics: 'falls', weight: 130 },
   player: { kind: 'player', model: 'lib/man.glb', view: 'third', speed: 5.5, jump: 1.3, gun: false, health: 100, style: {} },
@@ -201,13 +206,14 @@ export function make(partial) { // fills in everything an object needs
 }
 export const newWorld = () => ({ time: 'day', ground: 'grass', haze: .25, gravity: 9.8, mode: 'free', laps: 3, goal: 10, limit: 120, road: '', countdown: true, intro: '', music: '', weather: 'clear', cycle: 0, hour: 9, climate: 'mild', season: 'spring', seasonDays: 0, wind: -1, windFrom: '', pattern: 0, carry: false, traffic: 0, walkers: 0, signals: true, police: false, busted: 'fine', distance: 'quarter', tree: 'sportsman', burnout: true, staging: true, story: '', crash: 'full' });
 export const newScene = (name = 'Scene 1') => ({ id: uid(), name, world: newWorld(), objects: [] });
-export const newProject = name => ({ format: FORMAT, name, scenes: [newScene()], start: 0, numbers: { score: 0 }, hud: { score: false, health: false, map: true, dials: true, clock: false }, view: 'chase', gears: 'auto', look: 'none', lens: { vignette: .2, dof: 0, blur: .3, grain: 0, fringe: 0, adapt: 0 }, icon: '', announcer: false, screens: [], stories: [], career: { on: false } });
+export const newProject = name => ({ format: FORMAT, name, scenes: [newScene()], start: 0, numbers: { score: 0 }, hud: { score: false, health: false, map: true, dials: true, clock: false }, view: 'chase', gears: 'auto', look: 'none', lens: { vignette: .2, dof: 0, blur: .3, grain: 0, fringe: 0, adapt: 0 }, icon: '', announcer: false, screens: [], stories: [], sounds: [], career: { on: false } });
 export function tidyProject(p) { // makes an older or hand-written file safe to open
   p.format = FORMAT; p.name = String(p.name || 'My game').slice(0, 60);
   p.scenes = (Array.isArray(p.scenes) && p.scenes.length ? p.scenes : [newScene()]).map((s, i) => ({ id: s.id || uid(), name: s.name || `Scene ${i + 1}`, world: { ...newWorld(), ...s.world }, objects: (s.objects || []).filter(o => o && DEFAULTS[o.kind]).map(make) }));
   for (const s of p.scenes) { const seen = new Set(); for (const o of s.objects) { if (seen.has(o.id)) o.id = uid(); seen.add(o.id); } }
   p.start = Math.min(Math.max(0, p.start | 0), p.scenes.length - 1);
   p.numbers = { score: 0, ...p.numbers }; p.hud = { score: false, health: false, map: true, dials: true, ...p.hud }; p.gears ||= 'auto'; p.look ||= 'none'; p.lens = tidyLens(p.lens); p.icon ||= ''; p.announcer = !!p.announcer;
+  p.sounds = (Array.isArray(p.sounds) ? p.sounds : []).slice(0, 200).map(tidySound); for (const s of p.sounds) if (p.sounds.find(q => q.id === s.id) !== s) s.id = uid();
   p.career = tidyCareer(p.career); p.screens = (Array.isArray(p.screens) ? p.screens : []).map(tidyScreen); p.stories = (Array.isArray(p.stories) ? p.stories : []).map(tidyStory);
   return p;
 }
