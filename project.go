@@ -292,8 +292,8 @@ func exportGame(id string, icon []string) (string, error) {
 		return "", err
 	}
 	trace("packed the game")
-	dir := filepath.Join(homeDir, "Finished games")
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	dir, err := outDir(id, outWin)
+	if err != nil {
 		return "", err
 	}
 	out := filepath.Join(dir, id+".exe")

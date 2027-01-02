@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -487,5 +488,40 @@ func TestItch(t *testing.T) {
 	}
 	if err := i.logout(); err != nil || i.get().Signed {
 		t.Fatal("still signed in")
+	}
+}
+
+func TestFolders(t *testing.T) {
+	homeDir, dataDir = t.TempDir(), t.TempDir()
+	for _, n := range []string{"Race", "Race 2"} {
+		if id, err := newProject(n, []byte(`{"name":"`+n+`","scenes":[]}`)); err != nil || id != n {
+			t.Fatal(id, err)
+		}
+	}
+	put := func(p string) {
+		p = filepath.Join(homeDir, filepath.FromSlash(p))
+		os.MkdirAll(filepath.Dir(p), 0755)
+		os.WriteFile(p, []byte(p), 0644)
+	}
+	for _, p := range []string{"Finished games/Race.exe", "Finished games/Race web.zip", "Finished games/Old one.exe", "Finished games/note.txt", "Finished games/Race 2.exe", "Finished games/Race 2/Windows/Race 2.exe", "Shared/Race 2.crate", "Photos and videos/Race Photo 1.png", "Photos and videos/Race 2 Photo 1.png", "Photos and videos/Old one Replay 3.mp4", "Photos and videos/Gone Photo.png"} {
+		put(p)
+	}
+	for range 2 { // doing it again changes nothing
+		tidyFolders()
+		var got []string
+		filepath.Walk(homeDir, func(p string, i os.FileInfo, _ error) error {
+			if r, _ := filepath.Rel(homeDir, p); !i.IsDir() && !strings.HasPrefix(r, "Projects") {
+				got = append(got, filepath.ToSlash(r))
+			}
+			return nil
+		})
+		sort.Strings(got)
+		want := "About these folders.txt|Finished games/Old one/Photos and videos/Replay 3.mp4|Finished games/Old one/Windows/Old one.exe|Finished games/Race 2.exe|Finished games/Race 2/Crate file/Race 2.crate|Finished games/Race 2/Photos and videos/Photo 1.png|Finished games/Race 2/Windows/Race 2.exe|Finished games/Race/Photos and videos/Photo 1.png|Finished games/Race/Web/Race web.zip|Finished games/Race/Windows/Race.exe|Finished games/note.txt|Photos and videos/Gone Photo.png"
+		if s := strings.Join(got, "|"); s != want {
+			t.Fatal(s)
+		}
+	}
+	if exists(filepath.Join(homeDir, "Shared")) {
+		t.Fatal("left an empty folder")
 	}
 }

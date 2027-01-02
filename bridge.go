@@ -269,7 +269,6 @@ func where(d string) string {
 	}
 	return d
 }
-func shotDir() string { return filepath.Join(homeDir, "Photos and videos") }
 
 // bridgeRoutes adds all of the above to the editor's own address.
 func bridgeRoutes(m *http.ServeMux, get func(string, func(*http.Request) (any, error))) {
@@ -286,7 +285,12 @@ func bridgeRoutes(m *http.ServeMux, get func(string, func(*http.Request) (any, e
 	})
 	get("pieces", func(*http.Request) (any, error) { return listPieces(), nil })
 	m.HandleFunc("POST /api/shot", func(w http.ResponseWriter, r *http.Request) {
-		v, err := saveShot(shotDir(), r)
+		d, err := outDir(r.URL.Query().Get("id"), outShots)
+		if err != nil {
+			reply(w, nil, err)
+			return
+		}
+		v, err := saveShot(d, r)
 		reply(w, v, err)
 	})
 }

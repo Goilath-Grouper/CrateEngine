@@ -91,6 +91,7 @@ func main() {
 		fmt.Println(p)
 		return
 	}
+	tidyFolders()
 	holdName("CrateEngineOpen") // so the installer can tell when the window has closed
 	go tidy()
 	var l net.Listener
@@ -262,8 +263,10 @@ func routes() http.Handler {
 		if !okName(q.ID) {
 			return nil, errGone
 		}
-		d := filepath.Join(homeDir, "Shared")
-		os.MkdirAll(d, 0755)
+		d, err := outDir(q.ID, outCrate)
+		if err != nil {
+			return nil, err
+		}
 		p := filepath.Join(d, q.ID+".crate")
 		f, err := os.Create(p)
 		if err != nil {
@@ -340,9 +343,9 @@ func routes() http.Handler {
 	})
 	post("piece/delete", func(_ *http.Request, q req) (any, error) {
 		if okName(q.Name) {
-			d := filepath.Join(homeDir, "Deleted games")
+			d := filepath.Join(homeDir, "Deleted games", "Pieces")
 			os.MkdirAll(d, 0755)
-			os.Rename(pieceDir(q.Name), filepath.Join(d, "Piece "+q.Name+" "+time.Now().Format("2006-01-02 150405")))
+			os.Rename(pieceDir(q.Name), filepath.Join(d, q.Name+" "+time.Now().Format("2006-01-02 150405")))
 		}
 		return nil, nil
 	})
@@ -398,9 +401,16 @@ func routes() http.Handler {
 			if okName(q.ID) {
 				openFolder(filepath.Join(projDir(), q.ID))
 			}
-		case "shots":
-			os.MkdirAll(shotDir(), 0755)
-			openFolder(shotDir())
+		case "shots", "outputs":
+			if !okName(q.ID) {
+				return nil, errGone
+			}
+			d := filepath.Join(outRoot(), q.ID)
+			if q.What == "shots" {
+				d = filepath.Join(d, outShots)
+			}
+			os.MkdirAll(d, 0755)
+			openFolder(d)
 		case "repo":
 			openURL("https://github.com/" + repo)
 		}
@@ -648,7 +658,12 @@ func runGame(z *zip.Reader) {
 		}
 	})
 	m.HandleFunc("POST "+base+"api/shot", func(w http.ResponseWriter, r *http.Request) {
-		v, err := saveShot(filepath.Join(documentsDir(), name+" photos"), r)
+		d, old := filepath.Join(documentsDir(), "Crate Engine games", name, outShots), filepath.Join(documentsDir(), name+" photos")
+		if _, err := os.Stat(d); err != nil { // older games kept them loose in Documents
+			os.MkdirAll(filepath.Dir(d), 0755)
+			os.Rename(old, d)
+		}
+		v, err := saveShot(d, r)
 		reply(w, v, err)
 	})
 	m.HandleFunc("POST "+base+"api/full", func(w http.ResponseWriter, r *http.Request) { windowFull() })

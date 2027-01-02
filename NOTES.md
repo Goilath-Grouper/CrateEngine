@@ -7,6 +7,7 @@ Games that run in a web browser, updates straight to itch.io, and a hands-on tut
 - **On the web**, games save in the player's browser, pick graphics that suit the computer, and have a Full screen button. Photos and replay videos go to the downloads.
 - **Send to itch.io**: sign in once on itch.io's own page, paste your game's page, and press Send. Later, Send the update uploads only what changed. It can send the web version, the Windows version or both.
 - **Share** takes the place of Make .exe at the top, with everything in one window.
+- **Tidy folders**: everything a game produces now goes in one folder with its name, under Finished games: Windows, Web, Crate file, and Photos and videos. Files you already made are moved there, and nothing is deleted. Share has a button that opens the folder.
 - Two players: player 2 can also use / as the handbrake. On the web that replaces Ctrl, because Ctrl+W closes a browser tab.
 
 ## 1.5.0

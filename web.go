@@ -13,7 +13,6 @@ import (
 	"mime"
 	"net"
 	"net/http"
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -134,8 +133,8 @@ func exportWeb(id string, models []string) (string, error) {
 	if err := z.Close(); err != nil {
 		return "", err
 	}
-	dir := filepath.Join(homeDir, "Finished games")
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	dir, err := outDir(id, outWeb)
+	if err != nil {
 		return "", err
 	}
 	out := filepath.Join(dir, id+" web.zip")

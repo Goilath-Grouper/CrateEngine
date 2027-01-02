@@ -117,14 +117,17 @@ Career      money, a garage, cars for sale, and a ladder of 72 rivals
 Body Shop   the whole of Body Shop, here. Settings can hide this tab.
 
 REPLAYS
-Pause or finish, then Watch the replay. Photos and videos go to
-Documents\Crate Engine\Photos and videos.
+Pause or finish, then Watch the replay. Photos and videos go in the game's
+own folder, under Finished games.
 
 YOUR FILES
-Documents\Crate Engine\Projects         your games
-Documents\Crate Engine\Finished games   the .exe files you made
-Documents\Crate Engine\Shared           .crate files to give to someone
-Documents\Crate Engine\Deleted games    games you deleted
+Everything is in Documents\Crate Engine:
+Projects         your games while you work on them
+Finished games   what you made from them, one folder for each game:
+                 Windows, Web, Crate file, Photos and videos
+Pieces           things you saved to use in other games
+Deleted games    games and pieces you deleted
+Share, then Open this game's files, takes you there.
 
 BODY SHOP
 Body Shop runs in its own tab, if it is installed on this PC. Anything you

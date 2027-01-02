@@ -73,7 +73,7 @@ def models(): # the list of models, this PC's memory, and the check when LM Stud
     r = call('lm/models'); print('  graphics memory', r['gpu'], 'GB, memory', r['ram'], 'GB, best', [o['name'] for o in r['list'] if o['best']]); assert len(r['list']) == 8 and r['ram'] > 3 and any('abliterated' in o['name'] for o in r['list']); c = call('lm/check', {}, 60); print(' ', c); assert not c['ok'] and 'listening' in c['steps'][0]['text']
 def web(): # the web version, in a real Firefox and a real Edge, inside a page of another site, the way itch.io shows it
     if not os.path.exists(os.path.join(home, 'home', 'Projects', 'Try race')): tool('new_game', name='Try race', start_from='race'); time.sleep(4)
-    p = call('project?id=Try%20race'); p['uid'] = 'wt'; call('project/save', {'id': 'Try race', 'project': p}); import re, zipfile; r = call('export/web', {'id': 'Try race', 'models': sorted(set(re.findall(r'lib/[\w-]+\.glb', json.dumps(p))))}, 60); z = zipfile.ZipFile(r['path']); print('  ', r['size'], 'bytes,', len(z.namelist()), 'files'); z.extractall('webgame')
+    p = call('project?id=Try%20race'); p['uid'] = 'wt'; call('project/save', {'id': 'Try race', 'project': p}); import re, zipfile; r = call('export/web', {'id': 'Try race', 'models': sorted(set(re.findall(r'lib/[\w-]+\.glb', json.dumps(p))))}, 60); z = zipfile.ZipFile(r['path']); assert r['path'].endswith(os.path.join('Finished games', 'Try race', 'Web', 'Try race web.zip')), r['path']; print('  ', r['size'], 'bytes,', len(z.namelist()), 'files'); z.extractall('webgame')
     class Site(http.server.SimpleHTTPRequestHandler):
         def __init__(s, *a, **k): super().__init__(*a, directory='webgame', **k)
         def log_message(s, *a): pass
@@ -82,7 +82,9 @@ def web(): # the web version, in a real Firefox and a real Edge, inside a page o
             b = f'<body style="margin:0"><iframe width=1000 height=600 allow="autoplay; fullscreen *; gamepad" src="http://127.0.0.1:{site.server_port}/index.html"></iframe>'.encode(); s.send_response(200); s.send_header('Content-Type', 'text/html'); s.end_headers(); s.wfile.write(b)
     site = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Site); threading.Thread(target=site.serve_forever, daemon=True).start(); from selenium import webdriver; from selenium.webdriver.common.by import By
     for n in ('firefox', 'edge'):
-        o = getattr(webdriver, n.capitalize() + 'Options')(); o.add_argument('--headless'); d = getattr(webdriver, n.capitalize())(options=o)
+        o = getattr(webdriver, n.capitalize() + 'Options')(); o.add_argument('--headless')
+        if n == 'firefox': [o.set_preference(k, True) for k in ('webgl.force-enabled', 'webgl.angle.force-warp')] # this machine has no graphics card
+        d = getattr(webdriver, n.capitalize())(options=o)
         try:
             d.set_window_size(1040, 760); d.get(f'http://localhost:{site.server_port}/page'); d.switch_to.frame(0); until(lambda: d.find_elements(By.CSS_SELECTOR, '#title.on button') or d.execute_script("return document.querySelector('#load.bad')?.textContent"), 60, n); bad_ = d.execute_script("return document.querySelector('#load.bad')?.textContent")
             if bad_: print('  ', n, 'says', bad_); assert n == 'edge' or '3D' in bad_, bad_; continue # no 3D without a graphics card in some browsers, and then the game has to say so
