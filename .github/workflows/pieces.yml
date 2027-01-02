@@ -1,0 +1,40 @@
+# The collection of shared pieces. Everything in an issue comes from strangers, so none of it is ever put into a command:
+# tools/pieces.py reads it from a file.
+name: Shared pieces
+on:
+  issues:
+    types: [opened, edited, labeled]
+  push:
+    branches: [main]
+    paths: [tools/pieces.py, tools/pieces/**, .github/workflows/pieces.yml]
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: pieces
+  cancel-in-progress: false
+jobs:
+  look:
+    if: github.event_name == 'push' || startsWith(github.event.issue.title, '[Piece]') && github.event.sender.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Get the collection
+        run: |
+          git fetch origin pieces && git worktree add board origin/pieces && git -C board checkout -B pieces || { git worktree add --detach board && git -C board checkout --orphan pieces && git -C board rm -rfq .; }
+      - run: python3 -m pip install -q pillow
+      - name: Look at it
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then python3 tools/pieces.py seed tools/pieces; else python3 tools/pieces.py issue; fi
+      - name: Save the collection
+        run: |
+          cd board
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || { git commit -qm "Shared pieces"; git push origin HEAD:pieces; }

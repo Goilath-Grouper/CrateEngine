@@ -340,6 +340,7 @@ func routes() http.Handler {
 		return M{"name": n}, err
 	})
 	bridgeRoutes(m, get)
+	boardRoutes(m)
 	post("shop/open", func(*http.Request, req) (any, error) {
 		u, err := openShop()
 		if err != nil && err.Error() == "" {
@@ -357,10 +358,16 @@ func routes() http.Handler {
 		}
 		return M{"ok": true}, edit(func(s *Settings) { s.ShopExe = p })
 	})
-	post("piece/save", func(_ *http.Request, q req) (any, error) { return nil, savePiece(q.ID, q.Name, []byte(q.Objects)) })
+	post("piece/save", func(_ *http.Request, q req) (any, error) {
+		return nil, savePiece(q.ID, q.Name, []byte(q.Objects), []byte(q.Data))
+	})
 	post("piece/take", func(_ *http.Request, q req) (any, error) {
 		b, err := takePiece(q.ID, q.Name)
-		return M{"objects": b}, err
+		s, _ := os.ReadFile(filepath.Join(pieceDir(q.Name), "sounds.json"))
+		if !okName(q.Name) || !json.Valid(s) {
+			s = []byte("[]")
+		}
+		return M{"objects": b, "sounds": json.RawMessage(s)}, err
 	})
 	post("piece/delete", func(_ *http.Request, q req) (any, error) {
 		if okName(q.Name) {

@@ -182,13 +182,15 @@ func listPieces() []string {
 
 var reAsset = regexp.MustCompile(`"assets/([^"\\/]+)"`)
 
-func savePiece(project, name string, objects []byte) error {
+func savePiece(project, name string, objects, sounds []byte) error {
 	name = fileName(name, "Piece")
 	if !json.Valid(objects) {
 		return errors.New("that couldn't be saved")
 	}
 	d := pieceDir(name)
 	os.RemoveAll(filepath.Join(d, "files"))
+	os.Remove(filepath.Join(d, "from.json")) // it's the user's own now
+	os.Remove(filepath.Join(d, "sounds.json"))
 	if err := os.MkdirAll(filepath.Join(d, "files"), 0755); err != nil {
 		return errors.New("Windows wouldn't let me save that")
 	}
@@ -202,6 +204,9 @@ func savePiece(project, name string, objects []byte) error {
 				return errors.New("Windows wouldn't let me save that")
 			}
 		}
+	}
+	if len(sounds) > 2 && json.Valid(sounds) {
+		writeFile(filepath.Join(d, "sounds.json"), sounds)
 	}
 	return writeFile(filepath.Join(d, "piece.json"), objects)
 }

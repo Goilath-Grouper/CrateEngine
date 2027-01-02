@@ -6,6 +6,8 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -241,7 +243,7 @@ func TestPieces(t *testing.T) {
 	glb := append([]byte("glTF"), make([]byte, 60)...)
 	addFile(a, "car.glb", glb)
 	addFile(b, "car.glb", append(glb, 7)) // another model with the same name
-	if err := savePiece(a, "Pit: crew", []byte(`[{"kind":"model","model":"assets/car.glb"},{"kind":"model","model":"assets/../../x.glb"}]`)); err != nil {
+	if err := savePiece(a, "Pit: crew", []byte(`[{"kind":"model","model":"assets/car.glb"},{"kind":"model","model":"assets/../../x.glb"}]`), nil); err != nil {
 		t.Fatal(err)
 	}
 	l := listPieces()
@@ -595,5 +597,68 @@ func TestVersions(t *testing.T) {
 	var z bytes.Buffer
 	if err := packProject(&z, id, "thumb.jpg"); err != nil || z.Len() > 2000 {
 		t.Fatal("old versions went into a shared game", z.Len(), err)
+	}
+}
+
+func TestBoard(t *testing.T) {
+	homeDir, dataDir = t.TempDir(), t.TempDir()
+	id, _ := newProject("G", []byte(`{"name":"G","scenes":[]}`))
+	glb := append([]byte("glTF"), make([]byte, 30)...)
+	n, err := addFile(id, "shed.glb", glb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	objs := `[{"kind":"model","name":"Shed","model":"assets/` + n + `","script":"game.win()"},{"kind":"car","model":"lib/muscle.glb","engine":"made/e1","texture":""}]`
+	if err := savePiece(id, "Shed", []byte(objs), []byte(`[{"id":"e1","kind":"engine"}]`)); err != nil {
+		t.Fatal(err)
+	}
+	pic := "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(append([]byte{0xff, 0xd8}, make([]byte, 200)...))
+	p, scripts, err := packPiece("Shed", pieceMeta{Name: " My  shed/../x ", About: "a", Kind: "nope", By: "Dan"}, pic)
+	if err != nil || scripts != 1 || filepath.Dir(p) != filepath.Join(homeDir, "Pieces to share") {
+		t.Fatal(p, scripts, err)
+	}
+	z, _ := os.ReadFile(p)
+	sum := sha256.Sum256(z)
+	good := hex.EncodeToString(sum[:])
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/index.json":
+			fmt.Fprintf(w, `{"pieces":[{"id":"a","name":"Shed: big","by":"Dan","size":9,"sha256":"%s"},{"id":"b","name":"Bad","size":9,"sha256":"%s"},{"id":"../x","name":"No","size":9,"sha256":"%s"}]}`, good, strings.Repeat("0", 64), good)
+		case "/p/a.zip", "/p/b.zip":
+			w.Write(z)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	t.Setenv("CRATE_BOARD", srv.URL)
+	l, err := boardList(true)
+	if err != nil || len(l) != 2 {
+		t.Fatal(l, err)
+	}
+	got, err := boardTake("a")
+	if err != nil || got == "Shed" {
+		t.Fatal(got, err)
+	}
+	b, err := takePiece(id, got)
+	if err != nil || strings.Contains(string(b), "script") || !strings.Contains(string(b), "assets/shed.glb") {
+		t.Fatal(string(b), err)
+	}
+	if s, _ := os.ReadFile(filepath.Join(pieceDir(got), "sounds.json")); !strings.Contains(string(s), "e1") {
+		t.Fatal("lost its sound")
+	}
+	if again, _ := boardTake("a"); again != got {
+		t.Fatal("took it twice")
+	}
+	if _, err := boardTake("b"); err == nil || !strings.Contains(err.Error(), "threw it away") {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{`[]`, `{}`, `[{"kind":"model","model":"https://x/y.glb"}]`, `[{"kind":"box","texture":"../x"}]`, `[{"kind":"sign","text":"go to http://x"}]`, `[{"kind":"BOX<"}]`} {
+		if _, _, err := cleanPiece([]byte(bad)); err == nil {
+			t.Fatal("let through", bad)
+		}
+	}
+	if u := postPage("A & B"); !strings.Contains(u, "template=piece.yml") || !strings.Contains(u, "A+%26+B") {
+		t.Fatal(u)
 	}
 }

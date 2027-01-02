@@ -33,6 +33,7 @@ Finished games     What you made from them, one folder for each game:
     Photos and videos  what you took in replays and photo mode
     Sounds             .wav files from the sound maker
 Pieces             Things you saved to use in other games
+Pieces to share    .zip files of pieces, ready to post online
 Deleted games      Games and pieces you deleted, in case you want them back
 
 You can copy or delete anything in Finished games. Your projects stay.

@@ -1,0 +1,22 @@
+name: Share a piece
+description: Post a car, a track, a building or anything else you made in Crate Engine
+title: "[Piece] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        In Crate Engine, press the dots next to one of your pieces and choose **Share online**. That makes the file, and opens its folder and this page.
+  - type: textarea
+    id: file
+    attributes:
+      label: Your piece
+      description: Drag the .zip from the folder that opened into this box, and wait until its name shows up.
+    validations:
+      required: true
+  - type: checkboxes
+    id: rights
+    attributes:
+      label: Is it yours to share?
+      options:
+        - label: I made this, or I'm allowed to share it. Anyone may use it in their games for free, also in games they sell, without naming me.
+          required: true
