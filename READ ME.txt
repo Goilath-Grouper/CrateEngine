@@ -92,7 +92,9 @@ Low graphics leaves them out, to stay fast.
 SETTINGS IN A GAME
 Esc, Settings. Players can change the picture, the camera, each kind of
 sound, the keys, and what is easier to see. The game remembers it.
+Not sure?    Picture, Find what suits this PC. It tries each quality.
 More speed:  Picture, Upscaling. Quality first, then Balanced.
+Prettier:    Detail, and Sun rays under Camera.
 HDR:         turn on HDR in Windows, and it shows up under Picture.
 DLSS:        Nvidia's own can't run in Crate Engine. Upscaling does the
              same kind of job on any graphics card.
@@ -114,7 +116,26 @@ Scene       the 3D view. Add a scene offers 12 finished places.
 Screens     draw your own menus, shops and gauges
 Stories     cutscenes and talks, step by step
 Career      money, a garage, cars for sale, and a ladder of 72 rivals
+Sounds      make engines, sound effects and music loops
 Body Shop   the whole of Body Shop, here. Settings can hide this tab.
+
+EARLIER VERSIONS
+The clock at the top right. A copy is kept every few minutes while you work.
+Pick one to see it in the scene. Go back to this brings it back, and Undo
+takes you forward again. Save a version keeps the one you have now for good.
+The others thin out with time: one an hour after a day, one a day after a
+week, one a week after three months.
+
+TEST MY GAME
+The arrow next to Play, then Test it for me. The computer plays the scene
+three times and shows what it found. It can't see what a person sees, and it
+doesn't understand scripts, so play it yourself too.
+
+PIECES ONLINE
+Add tab, Your pieces, Find pieces online. To share one of yours, save it as
+a piece, press the dots next to it, and choose Share online. It goes through
+a free GitHub account, and someone approves it before others see it. Scripts
+are never part of a shared piece.
 
 REPLAYS
 Pause or finish, then Watch the replay. Photos and videos go in the game's
@@ -124,7 +145,7 @@ YOUR FILES
 Everything is in Documents\Crate Engine:
 Projects         your games while you work on them
 Finished games   what you made from them, one folder for each game:
-                 Windows, Web, Crate file, Photos and videos
+                 Windows, Web, Crate file, Photos and videos, Sounds
 Pieces           things you saved to use in other games
 Deleted games    games and pieces you deleted
 Share, then Open this game's files, takes you there.

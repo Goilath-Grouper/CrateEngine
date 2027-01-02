@@ -57,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parts: ["install window game close uninstall", "install window bigger newer models close", "install window finished export update close", "install byhand, LM uninstall", "install window web itch close"]
+        parts: ["install window game close uninstall", "install window bigger newer models close", "install window latest close", "install window finished export update close", "install byhand, LM uninstall", "install window web itch close"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

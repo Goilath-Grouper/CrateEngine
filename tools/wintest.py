@@ -8,7 +8,10 @@ class Feed(http.server.BaseHTTPRequestHandler):
     def do_GET(s):
         b = feed.get(s.path); s.send_response(200 if b else 404); s.end_headers(); s.wfile.write(b or b'')
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Feed); threading.Thread(target=srv.serve_forever, daemon=True).start()
-env = {**os.environ, 'CRATE_HOME': home, 'CRATE_ITCH_CREDS': os.path.join(home, 'fake_creds'), 'CRATE_FEED': f'http://127.0.0.1:{srv.server_port}'}
+board = subprocess.run([sys.executable, 'tools/test_pieces.py'], capture_output=True, text=True).stdout.strip().splitlines()[-1]
+for d, _, fs in os.walk(board):
+    for f_ in fs: feed['/board/' + os.path.relpath(os.path.join(d, f_), board).replace(os.sep, '/')] = open(os.path.join(d, f_), 'rb').read()
+env = {**os.environ, 'CRATE_BOARD': f'http://127.0.0.1:{srv.server_port}/board', 'CRATE_HOME': home, 'CRATE_ITCH_CREDS': os.path.join(home, 'fake_creds'), 'CRATE_FEED': f'http://127.0.0.1:{srv.server_port}'}
 where = os.path.join(os.environ['LOCALAPPDATA'], 'Programs', 'Crate Engine'); exe = os.path.join(where, 'CrateEngine.exe'); live = os.path.join(home, 'data', 'live.json'); setup = os.path.abspath('Crate-Engine-Setup.exe')
 lnk = os.path.join(os.environ['APPDATA'], 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Crate Engine.lnk')
 def ps(c): return subprocess.run(['powershell', '-NoProfile', '-Command', c], timeout=180, capture_output=True, text=True).stdout
@@ -69,6 +72,12 @@ def newer(): # the parts that came with 1.1, through the same door Claude uses
         {'do': 'story', 'name': 'Hello', 'steps': [{'type': 'talk', 'who': 'Walt', 'text': 'You again'}, {'type': 'ask', 'text': 'Well?', 'options': ['Race me', 'Bye']}]}, {'do': 'screen', 'name': 'Shop', 'when': 'none', 'items': [{'type': 'button', 'x': 100, 'y': 100, 'w': 300, 'h': 90, 'text': 'Close', 'actions': ['play']}]},
         {'do': 'scene', 'name': 'Downtown', 'start_from': 'city'}, {'do': 'world', 'in': 'Downtown', 'set': {'weather': 'storm', 'police': True}}, {'do': 'career', 'set': {'cash': 900}}]); assert not e and 'career' in t, t
     e, t = tool('look'); assert 'Downtown' in t and 'Hello (2 steps)' in t and 'Career on' in t, t[:600]; time.sleep(4); shot('8-new'); e, t = tool('test_game', seconds=4, keys=['w']); assert not e and 'No errors.' in t, t[:300]
+def latest(): # 1.7: versions, sounds, the computer player, and pieces online
+    e, t = tool('new_game', name='Small one', start_from='blank'); assert not e, t; e, t = tool('change_game', changes=[{'do': 'add', 'what': 'player'}, {'do': 'add', 'what': 'hatch', 'name': 'Red car', 'x': 6, 'z': 6}, {'do': 'add', 'what': 'coin', 'x': 5, 'z': 0, 'count': 3, 'spacing': 3}, {'do': 'add', 'what': 'coin', 'name': 'High coin', 'x': 0, 'z': 9, 'y': 12}, {'do': 'add', 'what': 'finish', 'x': 18, 'z': 0}, {'do': 'sound', 'kind': 'engine', 'name': 'Screamer', 'from': 'v10', 'use': 'Red car'}, {'do': 'sound', 'kind': 'music', 'from': 'race'}]); assert not e and 'Problems' not in t and 'for 1 car' in t, t; time.sleep(2)
+    p = call('project?id=Small%20one'); assert len(p['sounds']) == 2 and p['scenes'][0]['world']['music'].startswith('made/'), p['sounds']
+    e, t = tool('play_test'); assert not e and 'Won in' in t and 'High coin looks out of reach' in t, t; e, t = tool('test_game', seconds=3, keys=['w']); assert not e and 'No errors.' in t, t
+    call('version/keep', {'id': 'Small one', 'what': 'named', 'name': 'Works'}); e, t = tool('change_game', changes=[{'do': 'clear'}]); assert not e, t; time.sleep(2); l = call('versions?id=Small%20one'); print('  ', [(v['why'], v['name'], v['things']) for v in l]); k = next(v for v in l if v['name'] == 'Works'); assert k['things'] == 7, k; import urllib.parse; g = call('version?id=Small%20one&v=' + urllib.parse.quote(k['v'])); assert len(g['scenes'][0]['objects']) == 7
+    l = call('board'); print('  ', len(l), 'pieces online'); assert len(l) >= 10; n = call('board/take', {'id': l[0]['id']})['name']; r = call('piece/take', {'id': 'Small one', 'name': n}); assert r['objects']; shot('9-latest')
 def models(): # the list of models, this PC's memory, and the check when LM Studio isn't there
     r = call('lm/models'); print('  graphics memory', r['gpu'], 'GB, memory', r['ram'], 'GB, best', [o['name'] for o in r['list'] if o['best']]); assert len(r['list']) == 8 and r['ram'] > 3 and any('abliterated' in o['name'] for o in r['list']); c = call('lm/check', {}, 60); print(' ', c); assert not c['ok'] and 'listening' in c['steps'][0]['text']
 def web(): # the web version, in a real Firefox and a real Edge, inside a page of another site, the way itch.io shows it
@@ -113,7 +122,7 @@ def uninstall():
 part('install', install); part('window', window)
 for k in ['race', 'drag', 'stunt', 'derby', 'getaway', 'coins', 'shootout']: part('game ' + k, lambda: game(k))
 for k in ['ladder', 'city', 'rally', 'grudge', 'duel', 'yard', 'seasons']: part('bigger ' + k, lambda: game(k))
-part('newer things', newer); part('models', models); part('web', web); part('itch', itch)
+part('newer things', newer); part('latest things', latest); part('models', models); part('web', web); part('itch', itch)
 part('finished game', finished); part('export from a script', script); part('update by itself', update); part('close', close); part('byhand, the installer', byhand)
 part('LM Studio', lmstudio)
 part('uninstall', uninstall); subprocess.run(['taskkill', '/F', '/IM', 'CrateEngine.exe'], capture_output=True); subprocess.run(['taskkill', '/F', '/IM', 'msedgewebview2.exe'], capture_output=True)

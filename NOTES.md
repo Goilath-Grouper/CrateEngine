@@ -1,3 +1,15 @@
+## 1.7.0
+
+Go back to earlier versions, let the computer test your game, make your own sounds, and share pieces online. Your games carry over.
+- **Earlier versions**: Crate Engine keeps a copy of your game every few minutes. Press the clock at the top, pick a time, and see it in the scene before you go back. Name the ones that matter, or open one as a copy. It also keeps one before every change by AI.
+- **Test my game**: next to Play, press the arrow, then Test it for me. The computer plays your scene as a new, an average and a good player. It tells you if it's too hard or too easy, and shows where players get stuck, fall or die and what nobody can reach. Many problems have a button that fixes them, or Ask AI can.
+- **Sounds**: a new page to make engines, sound effects and music loops. Start from 14 engines, 14 effects or 9 kinds of music, and shape them while you listen. Every car can have its own engine, with turbo flutter and pops.
+- **Pieces online**: Find pieces online, on the Add tab, has cars, tracks and buildings to put in your game. Share your own from the dots next to one of Your pieces.
+- **More graphics settings** in every game: resolution, sun rays, lens flare, reflections of everything around your car, how far shadows reach, shadows from lamps and headlights, surface detail, small things far away, rain, smoke and tire marks. Find what suits this PC picks for you.
+- **Street race** starts with a stronger car, because the new tester found that even a good driver kept losing.
+- Claude can test a scene too, and it and Ask AI can make sounds.
+- Fixed: music and engine sounds stayed silent in the editor until you pressed a key.
+
 ## 1.6.0
 
 Games that run in a web browser, updates straight to itch.io, and a hands-on tutorial. Your games carry over.
