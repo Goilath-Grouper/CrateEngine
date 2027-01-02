@@ -49,7 +49,7 @@ func remoteRoutes(m *http.ServeMux) {
 		case v := <-c:
 			w.Header().Set("Content-Type", "application/json")
 			w.Write(v)
-		case <-time.After(140 * time.Second):
+		case <-time.After(5 * time.Minute):
 			reply(w, nil, errors.New("Crate Engine didn't answer. Is a game playing or a window open in it?"))
 		}
 	})
@@ -124,6 +124,7 @@ func mcpTools() []any {
 		M{"name": "look", "description": "Describes the open game: the scene's settings and every object with its place, size, rules and script, and the game's other scenes, stories and screens. Look before changing something that exists.", "inputSchema": obj([]string{}, M{"scene": scene, "object": str("Give one object's, story's or screen's name to see all of its settings")})},
 		M{"name": "change_game", "description": "Makes changes to the open game, in order. The user sees them happen and can undo them. Call guide first for the format.", "inputSchema": obj([]string{"changes"}, M{"scene": scene, "changes": M{"type": "array", "items": M{"type": "object"}, "description": "A list like [{\"do\":\"add\",\"what\":\"ramp\",\"x\":10,\"z\":0}]"}})},
 		M{"name": "test_game", "description": "Plays the game in the background for a few seconds with chosen keys held, and reports where the player got to, script errors and warnings.", "inputSchema": obj([]string{}, M{"scene": scene, "seconds": M{"type": "number"}, "keys": M{"type": "array", "items": M{"type": "string"}, "description": "Keys to hold, such as [\"w\"]"}})},
+		M{"name": "play_test", "description": "The computer plays the whole scene three times, as a new, an average and a good player, and reports whether it can be won, whether it's too hard or too easy, where players get stuck, fall or die, and what can't be reached, with positions. Takes one to four minutes.", "inputSchema": obj([]string{}, M{"scene": scene})},
 	}
 }
 
