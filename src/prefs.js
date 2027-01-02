@@ -5,11 +5,16 @@ export const UPSCALE = { off: 1, quality: .667, balanced: .58, speed: .5, most: 
 const pick = (label, def, options, note) => ({ type: 'pick', label, def, options, note }), yes = (label, def, note) => ({ type: 'yes', label, def, note }), slide = (label, def, min, max, step, show, note) => ({ type: 'slide', label, def, min, max, step, show, note }), pc = v => Math.round(v * 100) + '%';
 export const PREFS = {
   Picture: {
-    res: slide('Resolution', 1, .5, 2, .05, pc, 'Above 100% draws extra and shrinks it, for the sharpest picture. Below 100% is faster.'),
     upscale: pick('Upscaling', 'off', { off: 'Off, full sharpness', quality: 'Quality', balanced: 'Balanced', speed: 'Performance', most: 'Ultra performance' }, 'Draws fewer pixels and fills in the rest, for more speed. Works on any graphics card.'),
     upWith: pick('Upscaling method', 'crate', { crate: 'Crate, rebuilt from earlier frames', fsr: 'AMD FSR 1' }, 'Used when Upscaling is on. Crate shows more detail. FSR 1 is lighter and leaves less of a trail behind moving things.'),
     aa: pick('Smooth edges', 'auto', { auto: 'Goes with the quality', off: 'Off', fxaa: 'FXAA, lightest', msaa2: 'MSAA 2x', msaa4: 'MSAA 4x', msaa8: 'MSAA 8x', taa: 'TAA, smoothest' }, 'Crate upscaling always uses TAA.'),
     sharpen: slide('Sharpness', 0, 0, 1, .05, pc), bright: slide('Brightness', 1, .5, 1.6, .05, pc), contrast: slide('Contrast', 1, .7, 1.4, .05, pc), color: slide('Color', 1, 0, 1.8, .05, pc), gamma: slide('Dark areas', 1, .7, 1.5, .05, pc, 'Higher shows more in the dark.'),
+  },
+  Display: {
+    size: pick('Resolution', 'auto', { auto: 'The screen\'s own', '3840x2160': '3840 x 2160 (4K)', '2560x1440': '2560 x 1440', '1920x1080': '1920 x 1080', '1600x900': '1600 x 900', '1280x720': '1280 x 720' }, 'How many dots the game draws. In a window, the window takes this size.'),
+    res: slide('Resolution scale', 1, .5, 2, .05, pc, 'Above 100% draws extra and shrinks it, for the sharpest picture. Below 100% is faster.'),
+    mode: pick('Shown as', 'window', { window: 'A window', full: 'Full screen' }, 'Full screen has no border and covers the whole monitor.'),
+    screen: pick('Monitor', 'auto', { auto: 'The one the game is on', 1: 'Monitor 1', 2: 'Monitor 2', 3: 'Monitor 3', 4: 'Monitor 4', 5: 'Monitor 5', 6: 'Monitor 6' }),
     hdr: yes('HDR screen', false, 'Shows the sun, lights and sparks brighter than white. Needs an HDR screen with HDR turned on in Windows.'), hdrMax: slide('HDR highlights', 4, 1.5, 10, .5, v => v + 'x white'),
     cap: pick('Most frames a second', '0', { 0: 'No limit', 30: '30', 60: '60', 90: '90', 120: '120', 144: '144', 165: '165', 240: '240' }), fps: yes('Show frames a second', false), stats: yes('Show more numbers', false, 'How long a picture takes, its size, and how much is in it.'),
   },

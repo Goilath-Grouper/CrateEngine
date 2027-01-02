@@ -1,6 +1,7 @@
 // Ground that gives way: every wheel presses, digs and pushes the earth aside, and it stays that way.
 // The ground is kept as small tiles of depth. A tile only exists where something has driven or where there's mud,
 // and it takes the place of that bit of the ground or the hills.
+import './mip.js';
 import * as THREE from 'three';
 import { textures, hillMaterial, TILE } from './surface.js';
 import { terrainHeights, roadPath, material, groundColor } from './build.js';
@@ -25,7 +26,7 @@ function cutOut(m, mask) {
 const SOILED = `
 { float ar=vA.y;vec2 w=mW.xz;float n1=sfV(w*1.7),n2=sfV(w*7.3+3.),n3=sfV(w*.35+11.),n4=sfV(w*31.+5.);
   float k=max(smoothstep(.1,.6,vA.x+(n2-.5)*.45*step(.02,vA.x)),smoothstep(.3,.62,ar+(n1-.5)*.34+(n2-.5)*.22));
-  float wet=clamp(max(sfWet,mK.x*ar)*(.82+.3*n3)+vA.w*.35*mK.x,0.,1.);vec4 dt=texture2D(mD,w*.21),dq=texture2D(mD,w*.063+.3);float g=dot(dt.rgb,vec3(.33)),g2=dot(dq.rgb,vec3(.33));
+  float wet=clamp(max(sfWet,mK.x*ar)*(.82+.3*n3)+vA.w*.35*mK.x,0.,1.);vec4 dt=texture2D(mD,w*.21,MIPB),dq=texture2D(mD,w*.063+.3,MIPB);float g=dot(dt.rgb,vec3(.33)),g2=dot(dq.rgb,vec3(.33));
   float px=max(fwidth(vT.x*5.),.0001),tr=vT.z*(1.-smoothstep(.25,.6,px))*(1.-smoothstep(.9,1.05,abs(vT.y))),side=step(0.,vT.y)*.5,z=abs(fract(vT.x*5.+abs(vT.y)*1.1+side)-.5)*2.,lug=smoothstep(.38,.6,z)*step(.07,abs(vT.y));
   vec3 c=mix(mC,mCw,wet)*(.52+1.5*g)*(.72+.75*g2)*(.84+.3*n1);c*=1.-.3*tr*lug;c*=1.-.35*clamp(vA.w*2.2,0.,1.)*(1.-wet*.5);
   if(sfW.y>0.)c=mix(c,vec3(.62,.66,.71)*(.75+.35*n1),sfW.y*(1.-.75*smoothstep(.05,.14,vA.w)));

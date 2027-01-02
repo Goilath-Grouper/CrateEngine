@@ -108,6 +108,8 @@ SETTINGS IN A GAME
 Esc, Settings. Players can change the picture, the camera, each kind of
 sound, the keys, and what is easier to see. The game remembers it.
 Not sure?    Picture, Find what suits this PC. It tries each quality.
+Display:    Esc, Settings, Display. Resolution, full screen or a
+            window, and which monitor, in the finished game.
 More speed:  Picture, Upscaling. Quality first, then Balanced.
 Prettier:    Detail, and Sun rays under Camera.
 HDR:         turn on HDR in Windows, and it shows up under Picture.

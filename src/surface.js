@@ -1,4 +1,5 @@
 // Surfaces: every texture is worked out on the graphics card when it's first needed, so nothing has to be downloaded.
+import './mip.js';
 import * as THREE from 'three';
 export const SIZE = 1024;
 const COMMON = `precision highp float;precision highp int;varying vec2 v;uniform float part;
@@ -78,9 +79,9 @@ float sfV(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(sfH(
 float sfTrk=0.;vec2 sfO,sfP,sfX,sfY,sfF=vec2(1);float sfM=0.;vec4 sfN;float sfPud=0.,sfSnow=0.,sfWet=0.,sfDry=0.;
 vec4 sfT(sampler2D t,vec2 u){
 #ifdef SF_LOW
-return texture2D(t,u);
+return texture2D(t,u,MIPB);
 #endif
-if(sfA.x<.5)return texture2D(t,u);vec4 a=textureGrad(t,u*sfF+sfO,sfX,sfY);return sfM>0.001?mix(a,textureGrad(t,u+sfP,sfX,sfY),sfM):a;}
+if(sfA.x<.5)return texture2D(t,u,MIPB);vec4 a=textureGrad(t,u*sfF+sfO,sfX,sfY);return sfM>0.001?mix(a,textureGrad(t,u+sfP,sfX,sfY),sfM):a;}
 void sfSet(vec2 u){
 #ifdef SF_LOW
 return;

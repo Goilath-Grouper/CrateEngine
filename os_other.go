@@ -29,6 +29,8 @@ func runWindow(title, url, data string, big bool, closing func()) bool {
 }
 func windowFull()                    {}
 func windowClose()                   {}
+func windowShow(Show)                {}
+func windowScreens() Screens         { return Screens{} }
 func windowTitle(string)             {}
 func edgeOrNothing(string)           {}
 func holdName(string)                {}

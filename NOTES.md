@@ -1,3 +1,10 @@
+## 1.9.0
+
+Sharper upscaling and new Display settings. Your games carry over.
+- **Sharper upscaling**: Crate's own upscaling now keeps about a fifth more fine detail, most of all while you're moving. Textures are drawn sharper, and the picture is sharpened without bright halos around edges. TAA is crisper too.
+- **Display settings**: a new Display page in every game's settings. Pick a resolution, such as 1920 x 1080 or 2560 x 1440. In a game made with Share, Windows you can also pick full screen or a window, and which monitor. The game remembers it.
+- Resolution scale, HDR, the frame limit and the frame counter moved from Picture to Display.
+
 ## 1.8.0
 
 Ground that reacts to cars, with ruts, deep mud and a winch, an AI assistant on the first page, and AMD FSR 1. Your games carry over.

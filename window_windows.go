@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -70,6 +71,7 @@ const (
 	wmQuit  = 0x8002
 	wmGiveU = 0x8003
 	wmAgain = 0x8004
+	wmShow  = 0x8005
 )
 
 func newHandler(f func(uintptr, *com)) *handler {
@@ -129,6 +131,91 @@ func fit(h uintptr) {
 	getClient.Call(h, uintptr(unsafe.Pointer(&r)))
 	view.call(6, uintptr(unsafe.Pointer(&r)))
 }
+
+type monitor struct {
+	Size       uint32
+	Full, Work rect
+	Flags      uint32
+	Name       [32]uint16
+}
+
+var wantShow atomic.Pointer[Show]
+
+// monitors lists the screens, the main one first, then left to right.
+func monitors() []monitor {
+	var l []monitor
+	cb := syscall.NewCallback(func(o, dc, rc, data uintptr) uintptr {
+		m := monitor{Size: uint32(unsafe.Sizeof(monitor{}))}
+		if r, _, _ := pUser("GetMonitorInfoW").Call(o, uintptr(unsafe.Pointer(&m))); r != 0 {
+			l = append(l, m)
+		}
+		return 1
+	})
+	pUser("EnumDisplayMonitors").Call(0, 0, cb, 0)
+	sort.SliceStable(l, func(a, b int) bool {
+		if l[a].Flags&1 != l[b].Flags&1 {
+			return l[a].Flags&1 == 1
+		}
+		return l[a].Full.L < l[b].Full.L
+	})
+	return l
+}
+func windowScreens() Screens {
+	s := Screens{Can: hwnd.Load() != 0, Full: isFull}
+	for _, m := range monitors() {
+		s.List = append(s.List, Screen{W: int(m.Full.R - m.Full.L), H: int(m.Full.B - m.Full.T), Main: m.Flags&1 == 1})
+	}
+	return s
+}
+func windowShow(d Show) {
+	wantShow.Store(&d)
+	if h := hwnd.Load(); h != 0 {
+		postMsg.Call(h, wmShow, 0, 0)
+	}
+}
+
+// setShow puts the window on a monitor, full screen or at a size.
+func setShow(h uintptr, d Show) {
+	style := ^uintptr(15) // GWL_STYLE
+	m := monitor{Size: uint32(unsafe.Sizeof(monitor{}))}
+	if l := monitors(); d.Monitor >= 1 && d.Monitor <= len(l) {
+		m = l[d.Monitor-1]
+	} else {
+		o, _, _ := pUser("MonitorFromWindow").Call(h, 2)
+		pUser("GetMonitorInfoW").Call(o, uintptr(unsafe.Pointer(&m)))
+	}
+	if d.Full {
+		if !isFull {
+			savedStyle, _, _ = getLong.Call(h, style)
+			pUser("GetWindowRect").Call(h, uintptr(unsafe.Pointer(&savedRect)))
+			setLong.Call(h, style, savedStyle&^0x00CF0000)
+		}
+		isFull = true
+		setPos.Call(h, 0, uintptr(m.Full.L), uintptr(m.Full.T), uintptr(m.Full.R-m.Full.L), uintptr(m.Full.B-m.Full.T), 0x0024)
+		fit(h)
+		return
+	}
+	if isFull {
+		setLong.Call(h, style, savedStyle)
+		isFull = false
+	}
+	pUser("ShowWindow").Call(h, 9) // out of maximized, so the size holds
+	var now rect
+	pUser("GetWindowRect").Call(h, uintptr(unsafe.Pointer(&now)))
+	if savedRect.R > savedRect.L && now.R-now.L >= m.Full.R-m.Full.L {
+		now = savedRect
+	}
+	w, t := now.R-now.L, now.B-now.T
+	if d.W > 0 && d.H > 0 { // the picture itself gets this size, the frame goes around it
+		st, _, _ := getLong.Call(h, style)
+		r := rect{0, 0, int32(d.W), int32(d.H)}
+		pUser("AdjustWindowRectEx").Call(uintptr(unsafe.Pointer(&r)), st, 0, 0)
+		w, t = r.R-r.L, r.B-r.T
+	}
+	w, t = min(w, m.Work.R-m.Work.L), min(t, m.Work.B-m.Work.T)
+	setPos.Call(h, 0, uintptr(m.Work.L+(m.Work.R-m.Work.L-w)/2), uintptr(m.Work.T+(m.Work.B-m.Work.T-t)/2), uintptr(w), uintptr(t), 0x0024)
+	fit(h)
+}
 func toggleFull(h uintptr) {
 	style := ^uintptr(15) // GWL_STYLE
 	if !isFull {
@@ -175,6 +262,11 @@ func wndProc(h, m, w, l uintptr) uintptr {
 		return 0
 	case wmFull:
 		toggleFull(h)
+		return 0
+	case wmShow:
+		if d := wantShow.Load(); d != nil {
+			setShow(h, *d)
+		}
 		return 0
 	case wmAgain:
 		if onAgain != nil && view == nil {

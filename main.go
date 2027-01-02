@@ -698,6 +698,13 @@ func runGame(z *zip.Reader) {
 		reply(w, v, err)
 	})
 	m.HandleFunc("POST "+base+"api/full", func(w http.ResponseWriter, r *http.Request) { windowFull() })
+	m.HandleFunc("GET "+base+"api/screens", func(w http.ResponseWriter, r *http.Request) { json.NewEncoder(w).Encode(windowScreens()) })
+	m.HandleFunc("POST "+base+"api/show", func(w http.ResponseWriter, r *http.Request) {
+		var d Show
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&d) == nil && d.W >= 0 && d.H >= 0 && d.W <= 16384 && d.H <= 16384 {
+			windowShow(d)
+		}
+	})
 	m.HandleFunc("POST "+base+"api/quit", func(w http.ResponseWriter, r *http.Request) { windowClose(); quit <- true })
 	go http.Serve(l, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if o := r.Header.Get("Origin"); r.Host != host || o != "" && o != "http://"+host {
@@ -721,3 +728,21 @@ func runGame(z *zip.Reader) {
 }
 
 var _ = context.Background
+
+// Show is how a finished game wants its window. Screens is what there is to choose from.
+type Show struct {
+	Full    bool `json:"full"`
+	Monitor int  `json:"monitor"` // 1 is the main one, 0 leaves it where it is
+	W       int  `json:"w"`
+	H       int  `json:"h"`
+}
+type Screen struct {
+	W    int  `json:"w"`
+	H    int  `json:"h"`
+	Main bool `json:"main"`
+}
+type Screens struct {
+	Can  bool     `json:"can"`
+	Full bool     `json:"full"`
+	List []Screen `json:"list"`
+}
