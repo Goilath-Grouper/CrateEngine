@@ -5,6 +5,11 @@ Open Crate Engine from the Start menu. It updates itself: new versions
 download while you work and go in when you close it.
 To remove it, use Settings, Apps in Windows. Your games stay.
 
+LEARN IT
+Press Start the tutorial on the first page, or the ? at the top later. It
+points at what to do and waits while you do it. Six parts, 3 to 5
+minutes each.
+
 YOUR FIRST FIVE MINUTES
 1. Pick Street race and press Play (or F5). Esc pauses. Back to editing returns.
 2. Drag a Jump ramp from the left onto the road, and play again.
@@ -34,7 +39,7 @@ Cars: W S gas and brake, A D steer, Space handbrake, Shift nitro,
 On foot: W A S D and the mouse, Space jump, Shift run, click to shoot
       With manual gears: X up, Z down
       At a red light, H next to another car offers a race for money
-Two players: the second drives with the arrows, Ctrl handbrake,
+Two players: the second drives with the arrows, Ctrl or / handbrake,
       Enter nitro, Backspace reset
 Xbox-style controllers work too.
 
@@ -91,6 +96,18 @@ More speed:  Picture, Upscaling. Quality first, then Balanced.
 HDR:         turn on HDR in Windows, and it shows up under Picture.
 DLSS:        Nvidia's own can't run in Crate Engine. Upscaling does the
              same kind of job on any graphics card.
+
+SHARING YOUR GAME
+Press Share at the top.
+Windows:      one .exe with the whole game inside
+Web browser:  a .zip for itch.io, other game sites or your own website.
+              It also runs on phones. Try it in my browser first.
+itch.io:      sends the game to your page there, and later its updates
+Crate file:   for someone else with Crate Engine, or as a backup
+
+The first time on itch.io: make the page with Kind of project set to HTML,
+send the game, then tick This file will be played in the browser on the
+page's Edit game. After that, Send the update is all it takes.
 
 THE TABS AT THE TOP
 Scene       the 3D view. Add a scene offers 12 finished places.

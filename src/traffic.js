@@ -6,6 +6,7 @@ import { build, rad } from './build.js';
 import { make } from './data.js';
 const V = THREE.Vector3, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), pick = a => a[Math.random() * a.length | 0];
 const CARS = [['t-hatch', 1250, 170, ['#2f7f8f', '#b5322a', '#e8e6de', '#33415c']], ['t-sedan', 1600, 220, ['#8b9196', '#1c2f55', '#5b1f1f', '#e8e6de']], ['t-suv', 2200, 260, ['#22262b', '#4c5a45', '#c7c9cc']], ['t-oldtruck', 1900, 200, ['#8f5a24', '#3f6f5f', '#7a1f26']], ['t-classic', 1500, 210, ['#1f6f78', '#c9a227', '#1a1a1d']]], FOLK = ['man', 'woman', 'mechanic', 'boss', 'thug'], GREEN = 8, AMBER = 2, CYCLE = 20;
+export const townModels = w => [...(w.traffic > 0 ? CARS.map(c => c[0]) : []), ...(w.walkers > 0 ? FOLK : []), ...(w.police ? ['police'] : [])].map(n => `lib/${n}.glb`); // what a town brings along by itself
 export class Traffic {
   constructor(game) {
     this.g = game; this.cars = []; this.folk = []; this.cops = []; this.level = 0; this.unseen = 0; this.near = 0; this.roads = [...game.paths.values()].filter(p => p.length > 20 && p.length_ > 40); for (const r of this.roads) { r.step = r.length_ / (r.length - 1); r.cross = []; } this.cross = []; this.findCrossings(); this.t = 0;

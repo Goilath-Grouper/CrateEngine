@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -378,5 +379,113 @@ func TestModels(t *testing.T) {
 		if x.match == "qwen3-14b" && (!x.Use || x.Have != "qwen/qwen3-14b") || x.match == "qwen3-14b-abliterated" && (x.Use || x.Have == "") {
 			t.Fatal(x)
 		}
+	}
+}
+
+func TestWeb(t *testing.T) {
+	homeDir, dataDir = t.TempDir(), t.TempDir()
+	id, err := newProject("Café & </script> cars", []byte(`{"name":"Café & </script> cars","uid":"u1","scenes":[{"objects":[{"model":"assets/My Car É.glb"},{"model":"lib/muscle.glb"}]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := filepath.Join(projDir(), id, "files")
+	os.MkdirAll(d, 0755)
+	os.WriteFile(filepath.Join(d, "My Car É.glb"), []byte("model"), 0644)
+	os.WriteFile(filepath.Join(d, "unused.png"), []byte("x"), 0644)
+	p, err := exportWeb(id, []string{"lib/muscle.glb", "lib/../index.html", "lib/nothere.glb"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	z, err := zip.OpenReader(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	got := map[string]string{}
+	for _, f := range z.File {
+		r, _ := f.Open()
+		b, _ := io.ReadAll(r)
+		got[f.Name] = string(b)
+	}
+	if len(got) != 7 || got["files/1.glb"] != "model" || got["lib/muscle.glb"] == "" || got["game.js"] == "" || z.File[0].Name != "index.html" {
+		t.Fatal(len(got))
+	}
+	i := got["index.html"]
+	if !strings.Contains(i, `"assets/My Car É.glb":"files/1.glb"`) || strings.Count(i, "</script>") != 2 || !strings.Contains(i, "&lt;/script&gt;") {
+		t.Fatal(i)
+	}
+	u, err := trying.open(id, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]int{"": 200, "game.js": 200, "files/1.glb": 200, "nope": 404, "../../": 404} {
+		r, err := http.Get(u + path)
+		if err != nil || r.StatusCode != want {
+			t.Fatal(path, r.StatusCode, err)
+		}
+	}
+	if r, _ := http.Get(u[:strings.Index(u[8:], "/")+9]); r.StatusCode != 404 {
+		t.Fatal("it opened without the key")
+	}
+}
+func TestItch(t *testing.T) {
+	for in, want := range map[string]string{"https://Dan.itch.io/My-Game": "dan/my-game", "dan.itch.io/x/?secret=1": "dan/x", "dan/x": "dan/x", "https://itch.io/x": "", "https://evil.example/dan.itch.io/x": "", "": "", "a b/c": "", "--help/x": "", "https://www.itch.io/x": ""} {
+		if got := itchPage(in); got != want {
+			t.Fatal(in, got)
+		}
+	}
+	if !strings.Contains(itchWhy("itch.io API error (400): /wharf/builds: invalid game", "", "dan/x"), "https://dan.itch.io/x") || !strings.Contains(itchWhy("", "itch.io API error (401): invalid key", "dan/x"), "Sign out") {
+		t.Fatal("the reasons are wrong")
+	}
+	if runtime.GOOS == "windows" { // the stand-in is a shell script. tools/wintest.py uses the real tool there
+		return
+	}
+	homeDir, dataDir = t.TempDir(), t.TempDir()
+	d := t.TempDir()
+	tool, creds, said := filepath.Join(d, "butler"), filepath.Join(d, "creds"), filepath.Join(d, "said")
+	os.WriteFile(tool, []byte("#!/bin/sh\nif [ \"$1\" = login ]; then echo key > "+creds+"; exit; fi\necho \"$@\" >> "+said+"\necho '{\"type\":\"progress\",\"progress\":0.5}'\nif [ -f "+d+"/fail ]; then echo '{\"type\":\"error\",\"message\":\"itch.io API error (400): invalid game\"}'; exit 1; fi\necho '{\"type\":\"log\",\"message\":\"Build is now processing\"}'\n"), 0755)
+	t.Setenv("CRATE_BUTLER", tool)
+	t.Setenv("CRATE_ITCH_CREDS", creds)
+	id, _ := newProject("Racer", []byte(`{"name":"Racer","scenes":[]}`))
+	var i Itch
+	wait := func() ItchState {
+		for n := 0; n < 200 && i.get().Busy; n++ {
+			time.Sleep(50 * time.Millisecond)
+		}
+		return i.get()
+	}
+	if err := i.send(id, "dan/racer", "1.0", true, true, nil, nil); err == nil || !strings.Contains(err.Error(), "sign in") {
+		t.Fatal(err)
+	}
+	if err := i.login(); err != nil {
+		t.Fatal(err)
+	}
+	if s := wait(); !s.Signed || s.Err != "" {
+		t.Fatal(s)
+	}
+	if err := i.send(id, "https://dan.itch.io/racer", "1.0; rm -rf", true, true, nil, nil); err == nil {
+		t.Fatal("took a bad version")
+	}
+	if err := i.send(id, "https://dan.itch.io/racer", "1.1", true, true, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if s := wait(); s.Done != "https://dan.itch.io/racer" || s.Err != "" {
+		t.Fatal(s)
+	}
+	b, _ := os.ReadFile(said)
+	l := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(l) != 2 || !strings.HasPrefix(l[0], "push --json --if-changed --userversion 1.1 --identity ") || !strings.HasSuffix(l[0], "Racer web.zip dan/racer:web") || !strings.HasSuffix(l[1], " dan/racer:windows") {
+		t.Fatal(l)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dataDir, "itch-*")); len(left) > 0 {
+		t.Fatal("left files behind")
+	}
+	os.WriteFile(filepath.Join(d, "fail"), nil, 0644)
+	i.send(id, "dan/racer", "", false, true, nil, nil)
+	if s := wait(); !strings.Contains(s.Err, "no game at https://dan.itch.io/racer") || s.Done != "" {
+		t.Fatal(s)
+	}
+	if err := i.logout(); err != nil || i.get().Signed {
+		t.Fatal("still signed in")
 	}
 }

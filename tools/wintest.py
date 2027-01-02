@@ -8,7 +8,7 @@ class Feed(http.server.BaseHTTPRequestHandler):
     def do_GET(s):
         b = feed.get(s.path); s.send_response(200 if b else 404); s.end_headers(); s.wfile.write(b or b'')
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Feed); threading.Thread(target=srv.serve_forever, daemon=True).start()
-env = {**os.environ, 'CRATE_HOME': home, 'CRATE_FEED': f'http://127.0.0.1:{srv.server_port}'}
+env = {**os.environ, 'CRATE_HOME': home, 'CRATE_ITCH_CREDS': os.path.join(home, 'fake_creds'), 'CRATE_FEED': f'http://127.0.0.1:{srv.server_port}'}
 where = os.path.join(os.environ['LOCALAPPDATA'], 'Programs', 'Crate Engine'); exe = os.path.join(where, 'CrateEngine.exe'); live = os.path.join(home, 'data', 'live.json'); setup = os.path.abspath('Crate-Engine-Setup.exe')
 lnk = os.path.join(os.environ['APPDATA'], 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Crate Engine.lnk')
 def ps(c): return subprocess.run(['powershell', '-NoProfile', '-Command', c], timeout=180, capture_output=True, text=True).stdout
@@ -71,6 +71,28 @@ def newer(): # the parts that came with 1.1, through the same door Claude uses
     e, t = tool('look'); assert 'Downtown' in t and 'Hello (2 steps)' in t and 'Career on' in t, t[:600]; time.sleep(4); shot('8-new'); e, t = tool('test_game', seconds=4, keys=['w']); assert not e and 'No errors.' in t, t[:300]
 def models(): # the list of models, this PC's memory, and the check when LM Studio isn't there
     r = call('lm/models'); print('  graphics memory', r['gpu'], 'GB, memory', r['ram'], 'GB, best', [o['name'] for o in r['list'] if o['best']]); assert len(r['list']) == 8 and r['ram'] > 3 and any('abliterated' in o['name'] for o in r['list']); c = call('lm/check', {}, 60); print(' ', c); assert not c['ok'] and 'listening' in c['steps'][0]['text']
+def web(): # the web version, in a real Firefox and a real Edge, inside a page of another site, the way itch.io shows it
+    if not os.path.exists(os.path.join(home, 'home', 'Projects', 'Try race')): tool('new_game', name='Try race', start_from='race'); time.sleep(4)
+    p = call('project?id=Try%20race'); p['uid'] = 'wt'; call('project/save', {'id': 'Try race', 'project': p}); import re, zipfile; r = call('export/web', {'id': 'Try race', 'models': sorted(set(re.findall(r'lib/[\w-]+\.glb', json.dumps(p))))}, 60); z = zipfile.ZipFile(r['path']); print('  ', r['size'], 'bytes,', len(z.namelist()), 'files'); z.extractall('webgame')
+    class Site(http.server.SimpleHTTPRequestHandler):
+        def __init__(s, *a, **k): super().__init__(*a, directory='webgame', **k)
+        def log_message(s, *a): pass
+        def do_GET(s):
+            if s.path != '/page': return super().do_GET()
+            b = f'<body style="margin:0"><iframe width=1000 height=600 allow="autoplay; fullscreen *; gamepad" src="http://127.0.0.1:{site.server_port}/index.html"></iframe>'.encode(); s.send_response(200); s.send_header('Content-Type', 'text/html'); s.end_headers(); s.wfile.write(b)
+    site = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Site); threading.Thread(target=site.serve_forever, daemon=True).start(); from selenium import webdriver; from selenium.webdriver.common.by import By
+    for n in ('firefox', 'edge'):
+        o = getattr(webdriver, n.capitalize() + 'Options')(); o.add_argument('--headless'); d = getattr(webdriver, n.capitalize())(options=o)
+        try:
+            d.set_window_size(1040, 760); d.get(f'http://localhost:{site.server_port}/page'); d.switch_to.frame(0); until(lambda: d.find_elements(By.CSS_SELECTOR, '#title.on button') or d.execute_script("return document.querySelector('#load.bad')?.textContent"), 60, n); bad_ = d.execute_script("return document.querySelector('#load.bad')?.textContent")
+            if bad_: print('  ', n, 'says', bad_); assert n == 'edge' or '3D' in bad_, bad_; continue # no 3D without a graphics card in some browsers, and then the game has to say so
+            d.find_element(By.CSS_SELECTOR, '#title button').click(); until(lambda: d.execute_script('return !!window.__game && __game.running && __game.time > 4.5'), 150, n + ' to play'); print('  ', n, d.capabilities.get('browserVersion'), 'plays:', d.execute_script("const g=__game;g.setPref('vignette','high');g.prefGo&&g.prefGo();return [g.quality,Math.round(g.fps),g.cars.length,g.gl.getContext().getError()].join()")); d.save_screenshot('shots/web.png'); from PIL import Image; Image.open('shots/web.png').convert('RGB').save('shots/web-' + n + '.jpg', quality=70); print('SHOT', 'web-' + n, base64.b64encode(open('shots/web-' + n + '.jpg', 'rb').read()).decode())
+            d.refresh(); d.switch_to.frame(0); until(lambda: d.execute_script("return localStorage.getItem('crate game wt')"), 30, 'the save'); assert '"vignette":"high"' in d.execute_script("return localStorage.getItem('crate game wt')")
+        finally: d.quit()
+def itch(): # itch.io's real upload tool, with a sign-in that can't be right: nothing may be sent, and the reason has to be clear
+    c = os.path.join(home, 'fake_creds'); e = call('itch'); print('  ', e); assert not e['signed']; os.makedirs(os.path.dirname(c), exist_ok=True); open(c, 'w').write('not-a-real-key'); assert call('itch')['signed']
+    call('itch/send', {'id': 'Try race', 'data': 'https://crate-engine-test.itch.io/nothing', 'what': '1.0', 'web': True, 'models': []}); until(lambda: not call('itch')['busy'], 180, 'itch.io'); e = call('itch'); print('  ', e); assert e['tool'] and not e['done'] and e['err'], e; assert "didn't accept the sign-in" in e['err'] or 'no game at' in e['err'], e; os.remove(c)
+    print('  ', subprocess.run([os.path.join(home, 'data', 'butler', 'butler.exe'), 'version'], capture_output=True, text=True).stderr.strip()[:120])
 def script(): # the same from a command line
     t = time.time(); f = open('export.txt', 'w'); p = subprocess.Popen([exe, '--export', 'Try race'], env={**env, 'CRATE_TRACE': '1'}, stdout=f, stderr=f); 
     try: p.wait(150)
@@ -89,7 +111,7 @@ def uninstall():
 part('install', install); part('window', window)
 for k in ['race', 'drag', 'stunt', 'derby', 'getaway', 'coins', 'shootout']: part('game ' + k, lambda: game(k))
 for k in ['ladder', 'city', 'rally', 'grudge', 'duel', 'yard', 'seasons']: part('bigger ' + k, lambda: game(k))
-part('newer things', newer); part('models', models)
+part('newer things', newer); part('models', models); part('web', web); part('itch', itch)
 part('finished game', finished); part('export from a script', script); part('update by itself', update); part('close', close); part('byhand, the installer', byhand)
 part('LM Studio', lmstudio)
 part('uninstall', uninstall); subprocess.run(['taskkill', '/F', '/IM', 'CrateEngine.exe'], capture_output=True); subprocess.run(['taskkill', '/F', '/IM', 'msedgewebview2.exe'], capture_output=True)

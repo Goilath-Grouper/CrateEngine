@@ -1,3 +1,14 @@
+## 1.6.0
+
+Games that run in a web browser, updates straight to itch.io, and a hands-on tutorial. Your games carry over.
+- **Tutorial**: six short parts that point at what to do and wait while you do it. Make a first game, add points and a way to win, talk to people, write a script, use AI, and share the result. It's on the first page, and behind the ? at the top.
+- **Web version**: Share, then Web browser, makes a .zip that runs on itch.io, Newgrounds, Game Jolt, your own website and similar places. Nobody has to download anything. Try it in my browser shows it right away.
+- **Phones and tablets**: the web version has a steering stick and buttons on the screen.
+- **On the web**, games save in the player's browser, pick graphics that suit the computer, and have a Full screen button. Photos and replay videos go to the downloads.
+- **Send to itch.io**: sign in once on itch.io's own page, paste your game's page, and press Send. Later, Send the update uploads only what changed. It can send the web version, the Windows version or both.
+- **Share** takes the place of Make .exe at the top, with everything in one window.
+- Two players: player 2 can also use / as the handbrake. On the web that replaces Ctrl, because Ctrl+W closes a browser tab.
+
 ## 1.5.0
 
 Better skin, camera effects, a full settings menu, and a list of AI models to download. Your games carry over.

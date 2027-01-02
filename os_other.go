@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -37,4 +38,8 @@ func pickFile(_, _, _ string) string { return os.Getenv("CRATE_PICK") }
 func memoryGB() (gpu, ram float64) { // the tests say what PC this is
 	fmt.Sscanf(os.Getenv("CRATE_MEMORY"), "%f,%f", &gpu, &ram)
 	return
+}
+
+func signInWindow(ctx context.Context, butler string) *exec.Cmd {
+	return exec.CommandContext(ctx, butler, "login")
 }

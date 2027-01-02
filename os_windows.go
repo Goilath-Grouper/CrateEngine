@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"image/png"
 	"os"
@@ -197,4 +198,11 @@ func memoryGB() (gpu, ram float64) {
 		ram = float64(m.sum) / 1e9
 	}
 	return
+}
+
+// signInWindow shows butler's sign-in in a small window of its own, because it may ask something there.
+func signInWindow(ctx context.Context, butler string) *exec.Cmd {
+	c := exec.CommandContext(ctx, "cmd")
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000, CmdLine: `cmd /s /c "start "Sign in to itch.io" /wait "` + butler + `" login"`}
+	return c
 }

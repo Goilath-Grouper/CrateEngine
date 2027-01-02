@@ -215,7 +215,8 @@ func routes() http.Handler {
 	}
 	type req struct {
 		ID, Name, What, Data, Text, System, Asset, Objects string
-		Icon                                               []string
+		Icon, Models                                       []string
+		Win, Web                                           bool
 		Project, Schema                                    json.RawMessage
 	}
 	post := func(p string, f func(r *http.Request, q req) (any, error)) {
@@ -354,8 +355,41 @@ func routes() http.Handler {
 		showFile(p)
 		return M{"path": p, "size": s.Size()}, nil
 	})
+	post("export/web", func(_ *http.Request, q req) (any, error) {
+		p, err := exportWeb(q.ID, q.Models)
+		if err != nil {
+			return nil, err
+		}
+		s, _ := os.Stat(p)
+		showFile(p)
+		return M{"path": p, "size": s.Size()}, nil
+	})
+	post("export/try", func(_ *http.Request, q req) (any, error) {
+		u, err := trying.open(q.ID, q.Models)
+		if err == nil {
+			openURL(u)
+		}
+		return M{"url": u}, err
+	})
+	get("itch", func(*http.Request) (any, error) { return itch.get(), nil })
+	post("itch/login", func(*http.Request, req) (any, error) { return nil, itch.login() })
+	post("itch/logout", func(*http.Request, req) (any, error) { return nil, itch.logout() })
+	post("itch/stop", func(*http.Request, req) (any, error) { itch.stop(); return nil, nil })
+	post("itch/send", func(_ *http.Request, q req) (any, error) {
+		return nil, itch.send(q.ID, q.Data, q.What, q.Win, q.Web, q.Models, q.Icon)
+	})
 	post("open", func(_ *http.Request, q req) (any, error) {
 		switch q.What {
+		case "itch/join":
+			openURL("https://itch.io/register")
+		case "itch/new":
+			openURL("https://itch.io/game/new")
+		case "itch":
+			p := itchPage(q.Data)
+			if p == "" {
+				return nil, errors.New("that isn't an itch.io page")
+			}
+			openURL(itchAddress(p))
 		case "lmstudio":
 			openURL("https://lmstudio.ai/download")
 		case "folder":
