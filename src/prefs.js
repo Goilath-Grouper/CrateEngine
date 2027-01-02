@@ -11,8 +11,9 @@ export const PREFS = {
     sharpen: slide('Sharpness', 0, 0, 1, .05, pc), bright: slide('Brightness', 1, .5, 1.6, .05, pc), contrast: slide('Contrast', 1, .7, 1.4, .05, pc), color: slide('Color', 1, 0, 1.8, .05, pc), gamma: slide('Dark areas', 1, .7, 1.5, .05, pc, 'Higher shows more in the dark.'),
   },
   Display: {
-    size: pick('Resolution', 'auto', { auto: 'The screen\'s own', '3840x2160': '3840 x 2160 (4K)', '2560x1440': '2560 x 1440', '1920x1080': '1920 x 1080', '1600x900': '1600 x 900', '1280x720': '1280 x 720' }, 'How many dots the game draws. In a window, the window takes this size.'),
+    size: pick('Resolution', 'auto', { auto: 'The screen\'s own', '3840x2160': '3840 x 2160 (4K)', '2560x1440': '2560 x 1440', '1920x1080': '1920 x 1080', '1600x900': '1600 x 900', '1280x720': '1280 x 720', '5120x1440': '5120 x 1440 (32:9)', '3840x1600': '3840 x 1600 (21:9)', '3440x1440': '3440 x 1440 (21:9)', '2560x1080': '2560 x 1080 (21:9)' }, 'How many dots the game draws. In a window, the window takes this size.'),
     res: slide('Resolution scale', 1, .5, 2, .05, pc, 'Above 100% draws extra and shrinks it, for the sharpest picture. Below 100% is faster.'),
+    wide: pick('On a very wide screen', 'auto', { auto: 'Keep the map and speed within 21:9', edge: 'Map and speed at the edges', mid: 'Map and speed near the middle' }, 'The view itself always fills the whole screen. With two players, a wide screen is split side by side.'),
     mode: pick('Shown as', 'window', { window: 'A window', full: 'Full screen' }, 'Full screen has no border and covers the whole monitor.'),
     screen: pick('Monitor', 'auto', { auto: 'The one the game is on', 1: 'Monitor 1', 2: 'Monitor 2', 3: 'Monitor 3', 4: 'Monitor 4', 5: 'Monitor 5', 6: 'Monitor 6' }),
     hdr: yes('HDR screen', false, 'Shows the sun, lights and sparks brighter than white. Needs an HDR screen with HDR turned on in Windows.'), hdrMax: slide('HDR highlights', 4, 1.5, 10, .5, v => v + 'x white'),

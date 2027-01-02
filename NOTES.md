@@ -1,3 +1,11 @@
+## 1.9.1
+
+Ultrawide screens. Your games carry over.
+- **The view fills the whole screen**: on 21:9 and 32:9 monitors you see more to the sides, and nothing is stretched or cut off.
+- **Ultrawide resolutions** in Settings, Display: 2560 x 1080, 3440 x 1440, 3840 x 1600 and 5120 x 1440.
+- **The map and speedometer stay in view**: on a very wide screen they keep within 21:9. Settings, Display can put them at the edges or near the middle instead.
+- **Two players sit side by side** on a wide screen, each with a full picture, where they used to get two thin strips.
+
 ## 1.9.0
 
 Sharper upscaling and new Display settings. Your games carry over.

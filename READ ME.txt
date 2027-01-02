@@ -110,6 +110,8 @@ sound, the keys, and what is easier to see. The game remembers it.
 Not sure?    Picture, Find what suits this PC. It tries each quality.
 Display:     Esc, Settings, Display. Resolution, full screen or a
              window, and which monitor, in the finished game.
+Ultrawide:   the view fills 21:9 and 32:9 screens. Display has the
+             resolutions, and where the map and speed sit.
 More speed:  Picture, Upscaling. Quality first, then Balanced.
 Prettier:    Detail, and Sun rays under Camera.
 HDR:         turn on HDR in Windows, and it shows up under Display.
