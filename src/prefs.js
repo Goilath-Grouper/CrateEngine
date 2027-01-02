@@ -5,16 +5,21 @@ export const UPSCALE = { off: 1, quality: .667, balanced: .58, speed: .5, most: 
 const pick = (label, def, options, note) => ({ type: 'pick', label, def, options, note }), yes = (label, def, note) => ({ type: 'yes', label, def, note }), slide = (label, def, min, max, step, show, note) => ({ type: 'slide', label, def, min, max, step, show, note }), pc = v => Math.round(v * 100) + '%';
 export const PREFS = {
   Picture: {
+    res: slide('Resolution', 1, .5, 2, .05, pc, 'Above 100% draws extra and shrinks it, for the sharpest picture. Below 100% is faster.'),
     upscale: pick('Upscaling', 'off', { off: 'Off, full sharpness', quality: 'Quality', balanced: 'Balanced', speed: 'Performance', most: 'Ultra performance' }, 'Draws fewer pixels and rebuilds the rest from earlier frames, for more speed. Works on any graphics card.'),
     aa: pick('Smooth edges', 'auto', { auto: 'Goes with the quality', off: 'Off', fxaa: 'FXAA, lightest', msaa2: 'MSAA 2x', msaa4: 'MSAA 4x', msaa8: 'MSAA 8x', taa: 'TAA, smoothest' }, 'Upscaling always uses TAA.'),
-    shadows: pick('Shadows', 'auto', { ...LEVEL, ultra: 'Ultra' }), ao: pick('Shading in corners', 'auto', LEVEL), filter: pick('Texture sharpness far away', 'auto', { auto: 'Goes with the quality', 1: 'Low', 4: 'Medium', 8: 'High', 16: 'Highest' }), bloom: pick('Glow around lights', 'game', FX),
     sharpen: slide('Sharpness', 0, 0, 1, .05, pc), bright: slide('Brightness', 1, .5, 1.6, .05, pc), contrast: slide('Contrast', 1, .7, 1.4, .05, pc), color: slide('Color', 1, 0, 1.8, .05, pc), gamma: slide('Dark areas', 1, .7, 1.5, .05, pc, 'Higher shows more in the dark.'),
     hdr: yes('HDR screen', false, 'Shows the sun, lights and sparks brighter than white. Needs an HDR screen with HDR turned on in Windows.'), hdrMax: slide('HDR highlights', 4, 1.5, 10, .5, v => v + 'x white'),
-    cap: pick('Most frames a second', '0', { 0: 'No limit', 30: '30', 60: '60', 90: '90', 120: '120', 144: '144', 165: '165', 240: '240' }), fps: yes('Show frames a second', false),
+    cap: pick('Most frames a second', '0', { 0: 'No limit', 30: '30', 60: '60', 90: '90', 120: '120', 144: '144', 165: '165', 240: '240' }), fps: yes('Show frames a second', false), stats: yes('Show more numbers', false, 'How long a picture takes, its size, and how much is in it.'),
+  },
+  Detail: {
+    shadows: pick('Shadows', 'auto', { ...LEVEL, ultra: 'Ultra' }), shadowFar: pick('How far shadows reach', 'auto', { near: 'Close by, sharper', auto: 'Normal', far: 'Far away' }), lamps: pick('Shadows from lamps', 'auto', { auto: 'Goes with the quality', 0: 'Off', 1: 'One lamp', 4: 'Four lamps' }), beams: pick('Shadows from headlights', 'auto', { auto: 'Goes with the quality', off: 'Off', on: 'On' }),
+    ao: pick('Shading in corners', 'auto', LEVEL), mirror: pick('Reflections on your car', 'sky', { sky: 'The sky', live: 'Everything around it' }, 'Everything around it is drawn again for the paint, so it costs speed.'), surf: pick('Surface detail', 'auto', { auto: 'Goes with the quality', simple: 'Simple, faster', full: 'Full' }, 'Bumps, puddles and variation on walls, roads and ground.'), filter: pick('Texture sharpness far away', 'auto', { auto: 'Goes with the quality', 1: 'Low', 4: 'Medium', 8: 'High', 16: 'Highest' }),
+    far: pick('Small things far away', 'auto', { auto: 'Goes with the quality', all: 'Always drawn', high: 'Most of them', medium: 'Some', low: 'Only big ones' }), bloom: pick('Glow around lights', 'game', FX), drops: pick('Rain, snow and dust', 'normal', { less: 'Less', normal: 'Normal', more: 'More' }), smoke: slide('Smoke, sparks and splashes', 1, 0, 2, .1, pc), marks: pick('Tire marks', 'long', { off: 'Off', short: 'Fade soon', long: 'Stay long' }),
   },
   Camera: {
     fov: slide('Field of view', 0, -15, 30, 1, v => (v > 0 ? '+' : '') + v + '°'), shake: slide('Camera shake', 1, 0, 1.5, .05, pc), bob: yes('Head moves while walking', true),
-    vignette: pick('Vignette', 'game', FX, 'Darker corners.'), dof: pick('Depth of field', 'game', FX, 'Blurs what isn\'t in focus.'), blur: pick('Motion blur', 'game', FX), grain: pick('Film grain', 'game', FX), fringe: pick('Color fringes', 'game', FX), adapt: pick('Eyes adjust to light', 'game', { game: 'As the game has it', off: 'Off', high: 'On' }),
+    vignette: pick('Vignette', 'game', FX, 'Darker corners.'), dof: pick('Depth of field', 'game', FX, 'Blurs what isn\'t in focus.'), blur: pick('Motion blur', 'game', FX), grain: pick('Film grain', 'game', FX), fringe: pick('Color fringes', 'game', FX), rays: pick('Sun rays', 'game', FX, 'Light that streams past trees and houses.'), flare: pick('Lens flare', 'game', FX), adapt: pick('Eyes adjust to light', 'game', { game: 'As the game has it', off: 'Off', high: 'On' }),
   },
   Sound: {
     volume: slide('Everything', .8, 0, 1, .05, pc), music: slide('Music', 1, 0, 1, .05, pc), effects: slide('Effects', 1, 0, 1, .05, pc), engines: slide('Engines and tires', 1, 0, 1, .05, pc), nature: slide('Wind and rain', 1, 0, 1, .05, pc), voices: slide('Voices', 1, 0, 1, .05, pc), away: yes('Silent when you switch to another window', true),
@@ -40,5 +45,5 @@ export const keyMap = binds => { const m = {}, moved = new Set(Object.keys(binds
 const AMOUNT = { off: 0, low: .35, medium: .65, high: 1 };
 export const amount = (v, game) => v === 'game' ? +game || 0 : AMOUNT[v] ?? 0;
 // What a game's maker can set for everyone
-export const LENS = { vignette: 'Vignette', dof: 'Depth of field', blur: 'Motion blur', grain: 'Film grain', fringe: 'Color fringes', adapt: 'Eyes adjust to light' };
+export const LENS = { vignette: 'Vignette', dof: 'Depth of field', blur: 'Motion blur', grain: 'Film grain', fringe: 'Color fringes', rays: 'Sun rays', flare: 'Lens flare', adapt: 'Eyes adjust to light' };
 export const tidyLens = l => Object.fromEntries(Object.keys(LENS).map(k => [k, Math.min(1, Math.max(0, +l?.[k] || 0))]));

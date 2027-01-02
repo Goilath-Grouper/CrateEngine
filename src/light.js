@@ -43,7 +43,7 @@ export class SunShadow extends THREE.DirectionalLight {
     s.getViewport = f => vp[this.now[f]]; s.getCamera = f => this.cams[this.now[f]]; s.getViewportCount = () => { this.lay(); return this.now.length; }; s.updateMatrices = () => { if (s.map) { s.map.scissorTest = true; s.map.scissor.copy(at(0)); } };
     s.getFrustum = (f = 0) => { if (f && this.gl) { const st = this.gl.state; st.setScissorTest(true); st.scissor(at(f)); this.gl.clear(false, true, false); } return this.fr[this.now[f]]; };
   }
-  setup(tile, n, taps) { this.tile = tile; this.n = n; this.taps = taps; const s = this.shadow; this.castShadow = tile > 0; if (!tile) return; this.fresh = true; this.spans = n > 2 ? [10, 34, 110, 320] : [12, 45]; s._frameExtents.set(2, n > 2 ? 2 : 1); s.mapSize.set(tile, tile); s.map?.dispose(); s.map?.depthTexture?.dispose(); s.map = null; }
+  setup(tile, n, taps) { this.tile = tile; this.n = n; this.taps = taps; const s = this.shadow; this.castShadow = tile > 0; if (!tile) return; this.fresh = true; const far = this.reach || 1; this.spans = (n > 2 ? [10, 34, 110, 320] : [12, 45]).map((x, i) => i ? x * far : x); s._frameExtents.set(2, n > 2 ? 2 : 1); s.mapSize.set(tile, tile); s.map?.dispose(); s.map?.depthTexture?.dispose(); s.map = null; }
   // p is what the game is about, cam is who looks at it
   aim(dir, p, cam, zoom = 1) {
     const q = this.turn ||= new THREE.Quaternion(); q.setFromRotationMatrix(M1.lookAt(dir, O, Math.abs(dir.y) > .999 ? new V(1, 0, 0) : Y)); const inv = Q1.copy(q).invert(); this.dir = dir; const f = cam ? F.set(0, 0, -1).applyQuaternion(cam.getWorldQuaternion(Q2)) : null, c = cam ? C0.setFromMatrixPosition(cam.matrixWorld) : p, near = c.distanceTo(p) < 60; let z = 0;
