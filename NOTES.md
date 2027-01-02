@@ -1,12 +1,13 @@
 ## 1.8.0
 
-Ground that reacts to cars, with ruts, deep mud and a winch, and AMD FSR 1. Your games carry over.
+Ground that reacts to cars, with ruts, deep mud and a winch, an AI assistant on the first page, and AMD FSR 1. Your games carry over.
 - **The ground gives way**: wheels press ruts into grass, dirt, sand and snow, leave tread marks, and push the earth up at the sides. Water gathers in the ruts, and rain makes the ground softer. Everything stays as you left it until the game starts over.
 - **Mud**: put a Mud patch on any ground or hill, or draw a Mud road. You set how deep and how wet it is. Wheels sink in, spinning them digs deeper, and a car can end up stuck on its belly.
 - **Tires and winch**: cars can have road, all terrain or mud tires. With a winch, press F to pull yourself to a tree, a wall or a stake in the ground. It's the up button on a controller, and there's a button for it on phones.
 - **Mud sticks to cars**. Rain and deep water wash it off.
 - **Mud trail** is a new game to start from: get a truck through four bogs to a cabin. The same place is under Add a scene.
 - **How soft the ground is** can be set for each scene, under Ground and air: not at all, shallow dents, soft with ruts, or deep mud everywhere. Games you already have get shallow dents.
+- **Ask AI on the first page**: a bubble in the corner that answers questions, makes a game from your description, and opens your games. It uses the same AI as Ask AI in the editor. Without one it still looks things up in the guide and finds the closest game to start from.
 - **AMD FSR 1** is a second way to upscale, in a game's settings under Picture. Nvidia's DLSS and frame generation can't run inside Crate Engine.
 - Ask AI, the chat and Claude can add mud, change tires and fit a winch.
 - Fixed: a car that ended up outside a guard rail was put back in the same spot when it was reset.

@@ -10,6 +10,12 @@ Press Start the tutorial on the first page, or the ? at the top later. It
 points at what to do and waits while you do it. Six parts, 3 to 5
 minutes each.
 
+ASK AI
+The Ask AI bubble on the first page answers questions, makes a game
+from a description, and opens your games. Inside a game, the Ask AI
+tab changes the scene for you. Both use a free AI model that runs on
+your own PC. Settings can set it up.
+
 YOUR FIRST FIVE MINUTES
 1. Pick Street race and press Play (or F5). Esc pauses. Back to editing returns.
 2. Drag a Jump ramp from the left onto the road, and play again.
