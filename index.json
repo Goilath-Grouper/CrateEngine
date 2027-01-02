@@ -1,0 +1,136 @@
+{
+ "pieces": [
+  {
+   "id": "crate-campfire",
+   "name": "Campfire",
+   "about": "A fire, logs to sit on, a tent and pine trees",
+   "kind": "scenery",
+   "by": "Crate Engine",
+   "things": 17,
+   "size": 38288,
+   "sha256": "40d09c6b3a4bf538856b438411c63c6f98f866dfbca2255fe8b00a131468648c",
+   "at": "2027-01-02"
+  },
+  {
+   "id": "crate-gas-stop",
+   "name": "Gas stop",
+   "about": "Pumps, a price board and a truck filling up. Mind the barrels",
+   "kind": "buildings",
+   "by": "Crate Engine",
+   "things": 9,
+   "size": 38011,
+   "sha256": "6846505326e8898d5a5b9ea2416ef14bb8d43a6e3b663463db2795981bb1d95d",
+   "at": "2027-01-02"
+  },
+  {
+   "id": "crate-leap-of-faith",
+   "name": "Leap of faith",
+   "about": "Ramp to ramp over a wall of crates, with coins in the air. Take it at about 50 mph",
+   "kind": "tracks",
+   "by": "Crate Engine",
+   "things": 19,
+   "size": 32609,
+   "sha256": "e97c1a9d2d95029f365351a1822daac24711eda32244dbf925ccb98460c665bb",
+   "at": "2027-01-02"
+  },
+  {
+   "id": "crate-pit-stop",
+   "name": "Pit stop",
+   "about": "Tools, tires and a mechanic. Press E near him and he fixes your car",
+   "kind": "action",
+   "by": "Crate Engine",
+   "things": 11,
+   "size": 45477,
+   "sha256": "374ffb6ebd9dc5b2805520712f76e7901cef29753ea750dac7dace99babc56df",
+   "at": "2027-01-02"
+  },
+  {
+   "id": "crate-police-roadblock",
+   "name": "Police roadblock",
+   "about": "Two cruisers nose to nose, officers, cones and flashing lights",
+   "kind": "action",
+   "by": "Crate Engine",
+   "things": 12,
+   "size": 41073,
+   "sha256": "23d7bccebec8a565f650db57d09a3dd433e838d6575912450a977a9f17623f68",
+   "at": "2027-01-02"
+  },
+  {
+   "id": "crate-race-arch",
+   "name": "Race arch",
+   "about": "A checkered arch over the road. It saves your place as you drive through",
+   "kind": "tracks",
+   "by": "Crate Engine",
+   "things": 10,
+   "size": 39990,
+   "sha256": "cb3aa14223e9e46b4a16b2a4ac287313c414bc4ca0ed5dea18bcdb7868ef0855",
+   "at": "2027-01-02"
+  },
+  {
+   "id": "crate-roadside-diner",
+   "name": "Roadside diner",
+   "about": "A diner with a lit sign, parked cars and lamps that come on at night",
+   "kind": "buildings",
+   "by": "Crate Engine",
+   "things": 10,
+   "size": 40512,
+   "sha256": "920734275e0ae2e69023c36b3a5036949a9bb55202583541391e3c94909cb042",
+   "at": "2027-01-02"
+  },
+  {
+   "id": "crate-sky-course",
+   "name": "Sky course",
+   "about": "Platforms, a moving one, a bounce pad and eight coins. For players on foot",
+   "kind": "action",
+   "by": "Crate Engine",
+   "things": 17,
+   "size": 33882,
+   "sha256": "8d2b2dbcd6002487499be0a19ddb7f6e40a88145946185b929515e1b3e10f471",
+   "at": "2027-01-02"
+  },
+  {
+   "id": "crate-street-tuner",
+   "name": "Street tuner",
+   "about": "A hot hatch with its own turbo engine sound that pops when you let go",
+   "kind": "cars",
+   "by": "Crate Engine",
+   "things": 1,
+   "size": 56166,
+   "sha256": "332a12966c38ad96c93ed496746fa4e8e193863d00776797c2210e8d8b9d3015",
+   "at": "2027-01-02"
+  },
+  {
+   "id": "crate-tire-chicane",
+   "name": "Tire chicane",
+   "about": "Three quick flicks between tire stacks and barriers, with cones to clip",
+   "kind": "tracks",
+   "by": "Crate Engine",
+   "things": 24,
+   "size": 33286,
+   "sha256": "b3f16c8800982edb13229f36ab7d99f1c93c7b47f1c78152618d300a5c1a3aef",
+   "at": "2027-01-02"
+  },
+  {
+   "id": "crate-town-corner",
+   "name": "Town corner",
+   "about": "Shops, flats and street lights for the corner of a block",
+   "kind": "buildings",
+   "by": "Crate Engine",
+   "things": 10,
+   "size": 45195,
+   "sha256": "5a1ffbb384d227aa0b640b0bc8e1710c6bb725651c879ba1822c4aae1a90242c",
+   "at": "2027-01-02"
+  },
+  {
+   "id": "crate-wrecking-ball",
+   "name": "Wrecking ball",
+   "about": "It swings across the road by itself. Time it, or lose your doors",
+   "kind": "action",
+   "by": "Crate Engine",
+   "things": 5,
+   "size": 35828,
+   "sha256": "e92762727583acdc7d010eb932a85bd300c9acd33604b56f7e88181842c035a5",
+   "at": "2027-01-02"
+  }
+ ]
+}
