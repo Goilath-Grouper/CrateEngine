@@ -8,6 +8,7 @@ Go back to earlier versions, let the computer test your game, make your own soun
 - **More graphics settings** in every game: resolution, sun rays, lens flare, reflections of everything around your car, how far shadows reach, shadows from lamps and headlights, surface detail, small things far away, rain, smoke and tire marks. Find what suits this PC picks for you.
 - **Street race** starts with a stronger car, because the new tester found that even a good driver kept losing.
 - Claude can test a scene too, and it and Ask AI can make sounds.
+- Fixed: now and then Crate Engine opened in Edge instead of its own window.
 - Fixed: music and engine sounds stayed silent in the editor until you pressed a key.
 
 ## 1.6.0

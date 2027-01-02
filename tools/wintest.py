@@ -54,8 +54,10 @@ ICON = [png(w, (12, 200, 34)) for w in (16, 32, 48, 256)]
 m = None; q = queue.Queue(); n = 0
 def tool(tool_, **a):
     global n; n += 1; m.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': n, 'method': 'tools/call', 'params': {'name': tool_, 'arguments': a}}) + '\n'); m.stdin.flush(); r = json.loads(q.get(timeout=170))['result']; t = r['content'][0]['text']; print('  --', tool_, a.get('name', ''), t[:330].replace('\n', ' / ')); return r['isError'], t
+def log_(): # the app's own window, and any trouble it had on the way
+    p = os.path.join(home, 'data', 'window.log'); print('   window.log:', open(p).read().strip() if os.path.exists(p) else 'nothing went wrong'); return 'msedgewebview2' in subprocess.run(['tasklist'], capture_output=True, text=True).stdout
 def window():
-    global m; subprocess.Popen([exe], env=env); until(lambda: call('status')['windows'] == 1, 90, 'the window'); time.sleep(6); shot('1-home'); assert 'msedgewebview2' in subprocess.run(['tasklist'], capture_output=True, text=True).stdout, 'it fell back to Edge'
+    global m; subprocess.Popen([exe], env=env); until(lambda: call('status')['windows'] == 1, 90, 'the window'); time.sleep(6); shot('1-home'); assert log_(), 'it fell back to Edge'
     m = subprocess.Popen([exe, '--mcp'], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8'); threading.Thread(target=lambda: [q.put(l) for l in m.stdout], daemon=True).start()
 def game(k):
     e, t = tool('new_game', name='Try ' + k, start_from=k); assert not e, t; time.sleep(3)

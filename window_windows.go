@@ -4,6 +4,7 @@ package main
 // It talks to WebView2 directly, so the app needs no extra files beside it.
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -48,6 +49,7 @@ var (
 	page       *com
 	keep       []any // so Go doesn't tidy these away while Windows still uses them
 	onClose    func()
+	onAgain    func()
 	isFull     bool
 	savedStyle uintptr
 	savedRect  rect
@@ -67,6 +69,7 @@ const (
 	wmFull  = 0x8001
 	wmQuit  = 0x8002
 	wmGiveU = 0x8003
+	wmAgain = 0x8004
 )
 
 func newHandler(f func(uintptr, *com)) *handler {
@@ -173,6 +176,11 @@ func wndProc(h, m, w, l uintptr) uintptr {
 	case wmFull:
 		toggleFull(h)
 		return 0
+	case wmAgain:
+		if onAgain != nil && view == nil {
+			onAgain()
+		}
+		return 0
 	case 0x0010: // the person pressed close: let the page finish saving first
 		pUser("ShowWindow").Call(h, 0)
 		f := onClose
@@ -198,22 +206,42 @@ func wndProc(h, m, w, l uintptr) uintptr {
 	return r
 }
 
+// viewLog notes why the view didn't start, so a problem can be found later.
+func viewLog(data, step string, hr uintptr) {
+	p := filepath.Join(data, "window.log")
+	if s, err := os.Stat(p); err == nil && s.Size() > 20<<10 {
+		os.Remove(p)
+	}
+	if f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600); err == nil {
+		fmt.Fprintf(f, "%s %s: %s, %08X\r\n", time.Now().Format("2006-01-02 15:04:05"), version, step, uint32(hr))
+		f.Close()
+	}
+}
+
 // runWindow shows the app until its window closes. It answers false if the
 // view couldn't start, and the app then opens in Edge instead.
 func runWindow(title, url, data string, big bool, closing func()) bool {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	f := viewDLL()
-	if f == "" || os.Getenv("CRATE_NOVIEW") != "" {
+	if os.Getenv("CRATE_NOVIEW") != "" {
 		return false
 	}
-	dll, err := syscall.LoadDLL(f)
-	if err != nil {
-		return false
-	}
-	create, err := dll.FindProc("CreateWebViewEnvironmentWithOptionsInternal")
-	if err != nil {
-		return false
+	var create *syscall.Proc
+	for try := 0; create == nil; try++ { // Windows may be putting a newer WebView2 in place this very moment
+		step := "no WebView2 found"
+		if f := viewDLL(); f != "" {
+			step = "couldn't load " + f
+			if dll, err := syscall.LoadDLL(f); err == nil {
+				if create, _ = dll.FindProc("CreateWebViewEnvironmentWithOptionsInternal"); create != nil {
+					break
+				}
+			}
+		}
+		viewLog(data, step, 0)
+		if try == 4 {
+			return false
+		}
+		time.Sleep(time.Second)
 	}
 	user32.NewProc("SetProcessDpiAwarenessContext").Call(^uintptr(3)) // sharp on every screen
 	ole32.NewProc("CoInitializeEx").Call(0, 2)
@@ -235,23 +263,33 @@ func runWindow(title, url, data string, big bool, closing func()) bool {
 	hwnd.Store(h)
 	dark := uint32(1)
 	dwm.NewProc("DwmSetWindowAttribute").Call(h, 20, uintptr(unsafe.Pointer(&dark)), 4)
-	fail := func() { viewFailed.Store(true); postMsg.Call(h, wmGiveU, 0, 0) }
+	giveUp := func() { viewFailed.Store(true); postMsg.Call(h, wmGiveU, 0, 0) }
+	tries := 0
+	fail := func(step string, hr uintptr) { // starting it can go wrong once and work right after, so try a few times
+		viewLog(data, step, hr)
+		if tries++; tries > 4 {
+			giveUp()
+			return
+		}
+		wait := time.Duration(tries) * 700 * time.Millisecond
+		go func() { time.Sleep(wait); postMsg.Call(h, wmAgain, 0, 0) }()
+	}
 	made := newHandler(func(hr uintptr, env *com) {
 		if int32(hr) < 0 || env == nil {
-			fail()
+			fail("no environment", hr)
 			return
 		}
 		env.call(1)
 		env.call(3, h, uintptr(unsafe.Pointer(newHandler(func(hr uintptr, c *com) {
 			if int32(hr) < 0 || c == nil {
-				fail()
+				fail("no view", hr)
 				return
 			}
 			c.call(1)
 			var p, st *com
 			c.call(25, uintptr(unsafe.Pointer(&p)))
 			if p == nil {
-				fail()
+				fail("no page", 0)
 				return
 			}
 			view, page = c, p
@@ -272,15 +310,21 @@ func runWindow(title, url, data string, big bool, closing func()) bool {
 			c.call(12, 0)
 		}))))
 	})
-	r, _, _ := create.Call(1, 0, uintptr(unsafe.Pointer(w16(filepath.Join(data, "View")))), 0, uintptr(unsafe.Pointer(made)))
-	if int32(r) < 0 {
-		pUser("DestroyWindow").Call(h)
-		return false
+	onAgain = func() {
+		dir := "View"
+		if tries > 2 { // its folder may be what's wrong
+			dir = "View 2"
+		}
+		if r, _, _ := create.Call(1, 0, uintptr(unsafe.Pointer(w16(filepath.Join(data, dir)))), 0, uintptr(unsafe.Pointer(made))); int32(r) < 0 {
+			fail("couldn't start", r)
+		}
 	}
+	onAgain()
 	go func() {
-		time.Sleep(25 * time.Second)
+		time.Sleep(40 * time.Second)
 		if !viewReady.Load() {
-			fail()
+			viewLog(data, "took too long", 0)
+			giveUp()
 		}
 	}()
 	var m winMsg
