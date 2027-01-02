@@ -102,6 +102,24 @@ def web(): # the web version, in a real Firefox and a real Edge, inside a page o
             d.find_element(By.CSS_SELECTOR, '#title button').click(); until(lambda: d.execute_script('return !!window.__game && __game.running && __game.time > 4.5'), 150, n + ' to play'); print('  ', n, d.capabilities.get('browserVersion'), 'plays:', d.execute_script("const g=__game;g.setPref('vignette','high');g.prefGo&&g.prefGo();return [g.quality,Math.round(g.fps),g.cars.length,g.gl.getContext().getError()].join()")); d.switch_to.default_content(); d.save_screenshot('shots/web.png'); d.switch_to.frame(0); from PIL import Image; Image.open('shots/web.png').convert('RGB').save('shots/web-' + n + '.jpg', quality=70); print('SHOT', 'web-' + n, base64.b64encode(open('shots/web-' + n + '.jpg', 'rb').read()).decode())
             d.refresh(); d.switch_to.frame(0); until(lambda: d.execute_script("return localStorage.getItem('crate game wt')"), 30, 'the save'); assert '"vignette":"high"' in d.execute_script("return localStorage.getItem('crate game wt')")
         finally: d.quit()
+def mud(): # the soft ground and FSR in a real Edge, where Windows compiles the graphics code its own way
+    if not os.path.exists(os.path.join(home, 'home', 'Projects', 'Try mud')): tool('new_game', name='Try mud', start_from='mud'); time.sleep(4)
+    import re, zipfile; p = call('project?id=Try%20mud'); p['uid'] = 'wm'; call('project/save', {'id': 'Try mud', 'project': p}); r = call('export/web', {'id': 'Try mud', 'models': sorted(set(re.findall(r'lib/[\w-]+\.glb', json.dumps(p))))}, 60); zipfile.ZipFile(r['path']).extractall('mudgame')
+    class Site(http.server.SimpleHTTPRequestHandler):
+        def __init__(s, *a, **k): super().__init__(*a, directory='mudgame', **k)
+        def log_message(s, *a): pass
+    site = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Site); threading.Thread(target=site.serve_forever, daemon=True).start(); from selenium import webdriver; from selenium.webdriver.common.by import By
+    for n in ('firefox', 'edge'):
+        o = getattr(webdriver, n.capitalize() + 'Options')(); o.add_argument('--headless')
+        if n == 'firefox': [o.set_preference(k, True) for k in ('webgl.force-enabled', 'webgl.angle.force-warp')]
+        d = getattr(webdriver, n.capitalize())(options=o)
+        try:
+            d.set_window_size(1000, 640); d.get(f'http://localhost:{site.server_port}/index.html'); until(lambda: d.find_elements(By.CSS_SELECTOR, '#title.on button') or d.execute_script("return document.querySelector('#load.bad')?.textContent"), 60, n); bad_ = d.execute_script("return document.querySelector('#load.bad')?.textContent")
+            if bad_: print('  ', n, 'says', bad_); continue
+            d.find_element(By.CSS_SELECTOR, '#title button').click(); until(lambda: d.execute_script('return !!window.__game && __game.running && __game.time > 1'), 240, n + ' to play')
+            r = d.execute_script("""const g=__game,c=g.me.car,out=[];g.loop=()=>{};g.running=false;g.control=()=>{};for(let i=0;i<600;i++){Object.assign(c.in,{gas:1,brake:0,steer:0,hand:0,nitro:0});g.step();g.step();g.update(1/60);if(i%4===0)g.draw(1/15,1);}for(const [q,u] of [['low','off'],['medium','off'],['medium','speed']]){g.setQuality(q);g.setPref('upWith','fsr');g.setPref('upscale',u);for(let i=0;i<3;i++)g.render();out.push(q+u+' '+g.gl.getContext().getError());}const bad=g.gl.info.programs.filter(p=>p.diagnostics).map(p=>p.name+': '+p.diagnostics.fragmentShader.log.slice(0,400)+p.diagnostics.vertexShader.log.slice(0,200)+p.diagnostics.programLog.slice(0,200));return {out,bad,sunk:Math.max(...c.wheels.map(w=>w.sunk||0)),moved:c.p.distanceTo(g.spawnAt.pos),tiles:g.mud.count,programs:g.gl.info.programs.length,fsr:g.optic.k.fsr}"""); print('  ', n, r)
+            d.save_screenshot('shots/mud.png'); from PIL import Image; Image.open('shots/mud.png').convert('RGB').save('shots/mud-' + n + '.jpg', quality=70); print('SHOT', 'mud-' + n, base64.b64encode(open('shots/mud-' + n + '.jpg', 'rb').read()).decode()); assert not r['bad'] and r['sunk'] > .1 and r['moved'] > 5 and r['fsr'] and all(x.endswith(' 0') for x in r['out']), r
+        finally: d.quit()
 def itch(): # itch.io's real upload tool, with a sign-in that can't be right: nothing may be sent, and the reason has to be clear
     c = os.path.join(home, 'fake_creds'); e = call('itch'); print('  ', e); assert not e['signed']; os.makedirs(os.path.dirname(c), exist_ok=True); open(c, 'w').write('not-a-real-key'); assert call('itch')['signed']
     call('itch/send', {'id': 'Try race', 'data': 'https://crate-engine-test.itch.io/nothing', 'what': '1.0', 'web': True, 'models': []}); until(lambda: not call('itch')['busy'], 180, 'itch.io'); e = call('itch'); print('  ', e); assert e['tool'] and not e['done'] and e['err'], e; assert "didn't accept the sign-in" in e['err'] or 'no game at' in e['err'], e; os.remove(c)
@@ -124,7 +142,7 @@ def uninstall():
 part('install', install); part('window', window)
 for k in ['race', 'drag', 'stunt', 'derby', 'getaway', 'coins', 'shootout']: part('game ' + k, lambda: game(k))
 for k in ['ladder', 'city', 'rally', 'grudge', 'duel', 'yard', 'seasons']: part('bigger ' + k, lambda: game(k))
-part('newer things', newer); part('latest things', latest); part('models', models); part('web', web); part('itch', itch)
+part('newer things', newer); part('latest things', latest); part('models', models); part('web', web); part('mud', mud); part('itch', itch)
 part('finished game', finished); part('export from a script', script); part('update by itself', update); part('close', close); part('byhand, the installer', byhand)
 part('LM Studio', lmstudio)
 part('uninstall', uninstall); subprocess.run(['taskkill', '/F', '/IM', 'CrateEngine.exe'], capture_output=True); subprocess.run(['taskkill', '/F', '/IM', 'msedgewebview2.exe'], capture_output=True)
